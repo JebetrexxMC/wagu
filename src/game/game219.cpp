@@ -100,49 +100,62 @@ bool Game::GetStick(int& x, int& y)
     return true;
 }
 
-// ---- 5.02.81: joystick sprint --------------------------------------------------------------------------------
-// Mobile GTA SA sprints from the sprint button AND from its sprint swipe region: a fast flick of the joystick
-// (up or down) gave a short sprint burst, and the legs went walk -> sprint -> run -> walk (wacky). Now:
-//   - joystick at its edge (>= 93 % of the ring, any direction: up, side, down) held 0.18 s = sprint, kept until it
-//     comes back inside 84 % (no on / off flicker right on the edge)
-//   - inside the edge = the game's normal walk / run (the stick decides how fast, like before)
-//   - a fast flick (the stick jumps > 55 % in 0.12 s) can't start a sprint for 0.35 s (the sprint button still can
-//     after that, and it keeps working the whole time once you hold it)
-static bool     s_bEdgeRun = false, s_bEdgePrev = false;
-static uint64_t s_nEdgeSince = 0, s_nFlickUntil = 0, s_nSprintSeen = 0, s_nStickAt = 0;
+// ---- 5.02.83: joystick walk / run, sprint only from the sprint button ---------------------------------------------
+// 5.02.81 made "joystick at its edge" a sprint, and mobile GTA SA itself also sprints when the joystick is slid up past
+// its ring (the sprint swipe). So sliding the joystick up started a sprint. Now:
+//   - the joystick only walks / runs (inside the ring = walk, at the edge = run, exactly how far you push it)
+//   - a sprint that turns on at the same moment the joystick reaches its edge or flicks (within 0.35 s) is the game's
+//     joystick sprint -> blocked. A sprint that was already on before the joystick reached the edge, or that turns on
+//     while the joystick has been at the edge for longer, is the sprint button -> kept (hold it as long as you like)
+//   - Settings > "Joystick edge = sprint" (off by default) brings the 5.02.81 edge sprint back for who wants it
+static bool     s_bEdgeRun = false, s_bEdgePrev = false, s_bOrigPrev = false, s_bButton = false, s_bEdgeOn = false;
+static uint64_t s_nEdgeSince = 0, s_nFlickUntil = 0, s_nStickAt = 0, s_nAtEdgeSince = 0;
 static float    s_fMagHist[8] = { 0 }; static uint64_t s_nMagHistAt[8] = { 0 }; static int s_nMagHist = 0;
+static float    s_fMag = 0.f;
 static uint64_t SsNow() { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000ull + (uint64_t)(t.tv_nsec / 1000000); }
 static void StickSprintUpdate(uint64_t now)
 {
     if(now == s_nStickAt) return;   // GetSprint is asked several times a frame
     s_nStickAt = now;
     int x = 0, y = 0;
-    if(!Game::GetStick(x, y)) { s_bEdgeRun = false; s_nEdgeSince = 0; return; }
+    if(!Game::GetStick(x, y)) { s_bEdgeRun = false; s_nEdgeSince = 0; s_nAtEdgeSince = 0; s_fMag = 0.f; return; }
     float mag = sqrtf((float)(x * x + y * y)) / 128.0f; if(mag > 1.0f) mag = 1.0f;
+    s_fMag = mag;
     // flick: compare with the stick ~0.12 s ago
     float ago = mag;
     for(int i = 0; i < 8; ++i) if(s_nMagHistAt[i] && now - s_nMagHistAt[i] <= 120 && s_fMagHist[i] < ago) ago = s_fMagHist[i];
     s_fMagHist[s_nMagHist] = mag; s_nMagHistAt[s_nMagHist] = now; s_nMagHist = (s_nMagHist + 1) & 7;
     if(mag - ago > 0.55f && !s_bEdgeRun) s_nFlickUntil = now + 350;
+    if(mag >= 0.86f) { if(!s_nAtEdgeSince) s_nAtEdgeSince = now; } else if(mag < 0.78f) s_nAtEdgeSince = 0;
     if(mag >= 0.93f) { if(!s_nEdgeSince) s_nEdgeSince = now; }
     else if(mag < 0.84f) s_nEdgeSince = 0;
-    s_bEdgeRun = s_nEdgeSince && now - s_nEdgeSince >= 180;
+    s_bEdgeRun = s_bEdgeOn && s_nEdgeSince && now - s_nEdgeSince >= 180;
+}
+// the game's sprint just turned on: the sprint button, or the joystick sliding up / to the edge?
+static bool SprintIsButton(uint64_t now)
+{
+    if(now < s_nFlickUntil) return false;                                       // a flick of the joystick
+    if(s_nAtEdgeSince && now - s_nAtEdgeSince < 350) return false;             // it came with the joystick reaching its edge
+    return true;
 }
 bool Game::StickSprintActive() { return s_bEdgeRun && SsNow() - s_nStickAt < 500; }
-bool Game::StickSprintFilter(bool orig, bool justDown, bool enabled)
+bool Game::StickSprintFilter(bool orig, bool justDown, bool edgeSprint, bool blockStick)
 {
-    if(!enabled) return orig;
+    if(!edgeSprint && !blockStick) { s_bEdgeOn = false; s_bEdgeRun = false; return orig; }
+    s_bEdgeOn = edgeSprint;
     const uint64_t now = SsNow();
     StickSprintUpdate(now);
     if(!justDown)
     {
-        if(orig && now >= s_nFlickUntil) s_nSprintSeen = now;               // the sprint button is held (not a flick)
-        const bool button = orig && (now >= s_nFlickUntil || (s_nSprintSeen && now - s_nSprintSeen < 120));
-        return s_bEdgeRun || button;
+        if(orig && !s_bOrigPrev) s_bButton = !blockStick || SprintIsButton(now);   // decided once, when it turns on
+        if(!orig) s_bButton = false;
+        s_bOrigPrev = orig;
+        if(orig && !s_bButton && blockStick && s_fMag < 0.5f) s_bButton = true;    // joystick back in the middle, still sprinting = the button
+        return s_bEdgeRun || (orig && s_bButton);
     }
-    // SprintJustDown: once when the edge sprint starts; the game's own one only outside a flick
+    // SprintJustDown: once when the edge sprint starts; the game's own one only when it is the sprint button
     const bool rise = s_bEdgeRun && !s_bEdgePrev; s_bEdgePrev = s_bEdgeRun;
-    return rise || (orig && now >= s_nFlickUntil);
+    return rise || (orig && (!blockStick || SprintIsButton(now)));
 }
 
 bool Game::LineOfSightClear(const Vec3& a, const Vec3& b)

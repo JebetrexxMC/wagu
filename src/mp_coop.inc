@@ -13,6 +13,9 @@
 //  * Cutscene (host): the partner's CJ is put next to the host's CJ, plays listen / nod / look animations,
 //    looks at the host and can't walk off until it ends; both screens wait for it together.
 //  * Time of day and weather follow the host (unless the server locks the world).
+//  * 5.02.83: the stars a mission gives CJ, the story taking CJ's weapons, the mission moving CJ, the host's vehicle
+//    with no seat left (the partner gets the same kind), and a partner killed on a
+//    mission comes back next to the host (SA:COOP style, github.com/Karimov-Akbar/sa-coop).
 
 static struct CoopState
 {
@@ -28,6 +31,11 @@ static struct CoopState
     bool wasMission = false; int missionMoney = 0; int lastW[14][2] = {}; uint64_t wScanAt = 0, worldAt = 0;
     // cutscene
     bool hostCut = false, wasCut = false; Vec3 cutPos{}; float cutH = 0; uint64_t cutAnimAt = 0; int cutAnim = 0;
+    // 5.02.83: the remaining syncs
+    int lastWanted = 0; int lastWeapCount = 0; Vec3 lastPos{}; bool lastPosOk = false; uint64_t posAt = 0, wantedAt = 0;
+    int lastCar = 0; uint64_t carAt = 0;
+    int myCar = 0; int hostCarModel = 0; bool hostMission = false; Vec3 hostPos{}; float hostH = 0;
+    bool wasDead = false; uint64_t deadAt = 0;
 } s_Co;
 
 static bool CoopOn() { return s_Co.partner >= 0 && s_Co.partner < MP_MAX_PLAYERS && players[s_Co.partner].active; }
@@ -199,6 +207,54 @@ static void CoopOnPacket(const uint8_t* d, int len)
             if(s_Co.host) break;
             s_Co.hostCut = c.a == 1; s_Co.cutPos = { c.pos[0], c.pos[1], c.pos[2] }; s_Co.cutH = c.f;
             break;
+        case COOP_WANTED:
+            if(s_Co.host) break;
+            s_Co.hostMission = c.b == 1;
+            if(c.b == 1 && c.a <= 6)
+            {   // the stars a mission gives CJ go to a partner near the host; away from the host the wanted level works as usual
+                const int ped = Game::LocalPed(); Vec3 me;
+                if(ped > 0 && Game::GetCharPos(ped, me) && fabsf(me.x - c.pos[0]) + fabsf(me.y - c.pos[1]) < 150.0f && Game::GetWantedLevel() != (int)c.a)
+                    Game::SetWanted((int)c.a);
+            }
+            break;
+        case COOP_DISARM:
+            if(s_Co.host) break;
+            {   // the story took CJ's weapons: partners near the host lose theirs too
+                const int ped = Game::LocalPed(); Vec3 me;
+                if(ped > 0 && Game::GetCharPos(ped, me) && fabsf(me.x - c.pos[0]) + fabsf(me.y - c.pos[1]) < 150.0f)
+                { Game::RemoveAllWeapons(ped); SysMsg(COL_SYSTEM, "*** Co-op: the story took your weapons too."); }
+            }
+            break;
+        case COOP_MOVED:
+            if(s_Co.host) break;
+            {   // the mission moved CJ: the partner ends up next to the host
+                const int ped = Game::LocalPed();
+                if(ped > 0 && !s_Co.hostCut)
+                {
+                    const float r = c.f * 0.0174533f;
+                    const Vec3 spot = { c.pos[0] + cosf(r) * 1.6f, c.pos[1] + sinf(r) * 1.6f, c.pos[2] };
+                    if(Game::IsCharInAnyCar(ped)) Game::WarpOutOfCar(ped, spot);
+                    Game::Teleport(ped, spot, c.f);
+                }
+            }
+            break;
+        case COOP_CAR:
+            if(s_Co.host) break;
+            s_Co.hostCarModel = (int)c.a; s_Co.hostPos = { c.pos[0], c.pos[1], c.pos[2] }; s_Co.hostH = c.f;
+            if(c.a >= 400 && c.a <= 611 && c.b == 1 && Game::IsKnownCarModel((int)c.a))
+            {   // the host got on a bike / into a vehicle with no seat left: the partner gets the same kind of vehicle beside it
+                const int ped = Game::LocalPed(); Vec3 me;
+                if(ped > 0 && !Game::IsCharInAnyCar(ped) && Game::GetCharPos(ped, me) && fabsf(me.x - c.pos[0]) + fabsf(me.y - c.pos[1]) < 60.0f)
+                {
+                    if(s_Co.myCar > 0 && !Game::IsCarDead(s_Co.myCar)) { /* already have one: reuse */ }
+                    else s_Co.myCar = 0;
+                    s_Co.carAt = now; s_Co.lastCar = (int)c.a;   // spawned in CoopProcess once the model streams in
+                }
+            }
+            break;
+        case COOP_STATE:
+            if(s_Co.host && c.a == 1) SysMsg(COL_YELLOW, "*** Co-op: %s died - they come back next to you.", nm);
+            break;
         case COOP_WORLD:
             if(!s_Co.host && !s_bWorldSynced) { Game::SetTimeOfDay((int)(c.a / 60) % 24, (int)(c.a % 60)); if(c.b < 256 && (int)c.b != Game::GetWeather()) Game::ForceWeatherNow((int)c.b); }
             break;
@@ -259,6 +315,35 @@ static void CoopProcess(int ped, uint64_t now)
             s_Co.wasCut = realCut; s_Co.cutAnimAt = now;
         }
         if(now - s_Co.worldAt > 5000) { s_Co.worldAt = now; int h = 0, m = 0; Game::GetTimeOfDay(h, m); CoopSend(COOP_WORLD, (uint32_t)(h * 60 + m), (uint32_t)Game::GetWeather()); }
+        // 5.02.83: wanted stars (on a mission), weapons taken, CJ moved far, vehicles
+        {
+            const int wl = Game::GetWantedLevel();
+            if(wl != s_Co.lastWanted || (onMission && now - s_Co.wantedAt > 4000)) { CoopSend(COOP_WANTED, (uint32_t)std::max(wl, 0), onMission ? 1 : 0, &me); s_Co.lastWanted = wl; s_Co.wantedAt = now; }
+        }
+        if(now - s_Co.posAt > 250)
+        {
+            s_Co.posAt = now;
+            int wc = 0; for(int sl = 1; sl <= 13; ++sl) { int w = 0, a = 0; if(Game::GetWeaponInSlot(ped, sl, w, a) && w > 0) ++wc; }
+            if(onMission && s_Co.lastWeapCount >= 2 && wc == 0 && !Game::IsCharDead(ped)) CoopSend(COOP_DISARM, 0, 0, &me);
+            s_Co.lastWeapCount = wc;
+            // a jump > 120 m in a quarter second while on a mission / just after a cutscene = the mission moved CJ
+            if(s_Co.lastPosOk && (onMission || realCut) && !Game::IsCharDead(ped) && fabsf(me.x - s_Co.lastPos.x) + fabsf(me.y - s_Co.lastPos.y) > 120.0f && !Game::IsCharInAnyCar(ped))
+                CoopSend(COOP_MOVED, 0, 0, &me, Game::GetCharHeading(ped));
+            s_Co.lastPos = me; s_Co.lastPosOk = true;
+            const int car = Game::GetCarCharIsIn(ped);
+            const int model = car > 0 ? Game::GetCarModel(car) : 0;
+            if(model != s_Co.lastCar)
+            {
+                s_Co.lastCar = model;
+                if(model > 0)
+                {   // no seat left for the partner (bikes, one-seaters, a full car): they get the same kind of vehicle
+                    const bool noSeat = Game::GetMaxPassengers(car) <= 0 || Game::FreePassengerSeat(car, 0) < 0;
+                    Vec3 cp = me; Game::GetCarPos(car, cp);
+                    CoopSend(COOP_CAR, (uint32_t)model, noSeat ? 1 : 0, &cp, Game::GetCarHeading(car));
+                }
+                else CoopSend(COOP_CAR, 0, 0, &me, 0);
+            }
+        }
         return;
     }
     // ---- partner ----
@@ -274,6 +359,31 @@ static void CoopProcess(int ped, uint64_t now)
         CoopPutMineBack();
         CoopSend(COOP_SAVE_DONE, r > 0 ? 1 : 0);
         if(r > 0) SysMsg(COL_GREEN, "*** Co-op: you have the host's story progress now (your place, money and weapons kept).");
+    }
+    // 5.02.83: the same kind of vehicle as the host (no seat left for you)
+    if(s_Co.lastCar >= 400 && s_Co.carAt && now - s_Co.carAt < 8000 && s_Co.myCar <= 0 && !Game::IsCharInAnyCar(ped))
+    {
+        const float r = s_Co.hostH * 0.0174533f;
+        const Vec3 at = { s_Co.hostPos.x + cosf(r) * 4.0f, s_Co.hostPos.y + sinf(r) * 4.0f, s_Co.hostPos.z + 0.5f };
+        const int car = Game::CreateCar(s_Co.lastCar, at);   // 0 while the model streams in -> next frame
+        if(car > 0)
+        {
+            s_Co.myCar = car; s_Co.carAt = 0; Game::SetCarHeading(car, s_Co.hostH); Game::WarpIntoCar(ped, car);
+            SysMsg(COL_SYSTEM, "*** Co-op: %s got in a vehicle with no seat for you - here's one of your own.", players[s_Co.partner].name);
+        }
+    }
+    else if(s_Co.carAt && now - s_Co.carAt >= 8000) s_Co.carAt = 0;
+    if(s_Co.myCar > 0 && s_Co.hostCarModel == 0 && !Game::IsCharInCar(ped, s_Co.myCar)) { if(!Game::IsCarDead(s_Co.myCar)) Game::DeleteCar(s_Co.myCar); s_Co.myCar = 0; }   // the host got out: yours goes too once you leave it
+    // 5.02.83: killed on a mission: you come back next to the host
+    {
+        const bool dead = Game::IsCharDead(ped);
+        if(dead && !s_Co.wasDead) { s_Co.deadAt = now; if(onMission || s_Co.hostMission) CoopSend(COOP_STATE, 1); }
+        if(!dead && s_Co.wasDead && s_Co.hostMission && now - s_Co.deadAt < 60000)
+        {
+            const int hp = players[s_Co.partner].ped; Vec3 p;
+            if(hp > 0 && Game::GetCharPos(hp, p)) { Game::Teleport(ped, { p.x + 1.5f, p.y - 1.0f, p.z }, 0); SysMsg(COL_SYSTEM, "*** Co-op: back next to %s.", players[s_Co.partner].name); }
+        }
+        s_Co.wasDead = dead;
     }
     // the host's cutscene: stand next to the host's CJ, listen / nod / look, wait together
     if(s_Co.hostCut)

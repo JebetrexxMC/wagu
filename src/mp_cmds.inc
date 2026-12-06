@@ -236,6 +236,7 @@ static void CmdTp(const char* arg)
 
 // true = it was a command (handled here, not sent as chat)
 static bool GamesCommand(const char* cmd, const char* arg);   // 2.21 mp_games.inc
+static bool InviteCommand(const char* cmd, const char* arg);  // 5.02.83 (mp_launcher.inc): /invite <code>
 static bool LuaCmdFallback(const char* cmd, const char* arg);   // 5.01.07: after namespace ScriptMgr
 static void GamesHelp();
 static bool HandleCommand(const char* text)
@@ -246,6 +247,7 @@ static bool HandleCommand(const char* text)
     int n = 0; while(*arg && *arg != ' ' && n < 30) cmd[n++] = (char)tolower((unsigned char)*arg++);
     cmd[n] = 0;
     while(*arg == ' ') ++arg;
+    if(InviteCommand(cmd, arg)) return true;  // 5.02.83: invite codes
     if(NotifyCommand(cmd, arg)) return true;  // 5.00.07: /notify (staff)
     if(AdmCommand(cmd, arg)) return true;     // 3.54: admin / moderator commands + /report (before the gamemode blocks)
     if(GatesCommand(cmd, arg)) return true;   // 3.04.2: /gatepos, /gates

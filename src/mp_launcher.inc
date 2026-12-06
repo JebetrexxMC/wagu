@@ -672,10 +672,17 @@ static const char* OmpEmptyText()
 // (resa://connect) are removed. PC open.mp / SA-MP servers are still joined from the open.mp tab (kind 8).
 static inline bool OmpSub() { return s_nInetSub == 2; }   // 5.02.39: the ReSA tab is gone
 
+static void NeonCoopRows(std::vector<LRow>& out);   // 5.02.80 (mp_neon.inc)
 static void LBuildRows(int tab, const std::vector<LanServer>& nearby, std::vector<LRow>& rows)
 {
     rows.clear();
     if(tab == LT_INTERNET && s_nInetSub == 2) { OmpRows(rows); return; }   // 5.02.01: the open.mp tab
+    if(tab == LT_INTERNET && s_nInetSub == 3)
+    {   // 5.02.83: the Co-op tab (CoopFusion32 co-op servers, like AML Multiplayer > Co-op and the neon menu)
+        std::vector<LRow> all; NeonCoopRows(all);
+        for(auto& r : all) { r.on = ConnectedToCoopProxy() && strstr(s_szCoopAddr, r.ip) == s_szCoopAddr; if(LMatch(r.name) || LMatch(r.ip)) rows.push_back(r); }
+        return;
+    }
     if(tab == LT_INTERNET || tab == LT_LAN)
     {
         LRow r; memset(&r, 0, sizeof(r));
@@ -971,6 +978,111 @@ static void LJoinNow(const LRow& r)
 }
 
 static void LRowKey(const LRow& r, char* out, size_t n) { snprintf(out, n, "%d|%s|%d", r.kind, r.name, r.port); }
+
+// ---- 5.02.83: invite code / link for every server (Internet, Featured, open.mp, Co-op, Favorites, Lan) -------------
+// code  = "MP-" + base64url("<kind>|<name>|<port>|<host>")   (host empty = the lobby finds it by name)
+// link  = "mp://join/<code>"
+// Paste the code or the link in chat: /invite <code>  (or tap the copy icon in the server details, then send it to a
+// friend). AML Multiplayer (Christe) starts the game with the same join through christe_join.
+static const char kB64u[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+static std::string LB64uEnc(const std::string& in)
+{
+    std::string o; unsigned v = 0; int bits = 0;
+    for(unsigned char c : in) { v = (v << 8) | c; bits += 8; while(bits >= 6) { bits -= 6; o += kB64u[(v >> bits) & 63]; } }
+    if(bits > 0) o += kB64u[(v << (6 - bits)) & 63];
+    return o;
+}
+static bool LB64uDec(const char* in, std::string& o)
+{
+    o.clear(); unsigned v = 0; int bits = 0;
+    for(const char* c = in; *c; ++c)
+    {
+        const char* q = strchr(kB64u, *c); if(!q || !*c) break;
+        v = (v << 6) | (unsigned)(q - kB64u); bits += 6;
+        if(bits >= 8) { bits -= 8; o += (char)((v >> bits) & 0xFF); }
+        if(o.size() > 240) return false;
+    }
+    return !o.empty();
+}
+static bool LInviteCode(const LRow& r, char* out, size_t n)
+{
+    int kind = r.kind; char host[96] = "";
+    if(kind == 2)
+    {   // saved server: its address
+        ServerEntry* e = ServerList::Get(r.saved); if(!e) return false;
+        kind = 1; MP_CopyStr(host, e->host, sizeof(host));
+    }
+    else if(kind == 1 || kind == 8 || kind == 9) { if(!r.internet || kind != 1) MP_CopyStr(host, r.ip, sizeof(host)); }   // internet lobby rows: by name
+    if((kind == 8 || kind == 9) && !host[0]) return false;
+    char spec[200]; snprintf(spec, sizeof(spec), "%d|%s|%d|%s", kind, r.name, r.port, host);
+    snprintf(out, n, "MP-%s", LB64uEnc(spec).c_str());
+    return true;
+}
+static bool LInviteText(const LRow& r, char* out, size_t n, bool linkOnly)
+{
+    char code[300]; if(!LInviteCode(r, code, sizeof(code))) return false;
+    if(linkOnly) snprintf(out, n, "mp://join/%s", code);
+    else snprintf(out, n, "Join me on %s (AML Multiplayer)\nInvite code: %s\nLink: mp://join/%s\nIn the game: /invite %s", r.name, code, code, code);
+    return true;
+}
+static bool LInviteDecode(const char* text, LRow& r)
+{
+    if(!text) return false;
+    const char* c = strstr(text, "MP-"); if(!c) return false;
+    char code[300]; int k = 0; for(c += 3; *c && strchr(kB64u, *c) && k < (int)sizeof(code) - 1; ++c) code[k++] = *c; code[k] = 0;
+    std::string spec; if(!LB64uDec(code, spec)) return false;
+    std::vector<std::string> f; { size_t a = 0; for(;;) { size_t b = spec.find('|', a); f.push_back(spec.substr(a, b == std::string::npos ? std::string::npos : b - a)); if(b == std::string::npos) break; a = b + 1; } }
+    if(f.size() < 4) return false;
+    memset(&r, 0, sizeof(r));
+    r.kind = atoi(f[0].c_str()); r.port = atoi(f[2].c_str()); r.saved = -1; r.players = r.maxp = r.ping = r.region = -1;
+    if(r.kind < 0 || r.kind > 9 || r.kind == 2 || r.port <= 0 || r.port > 65535) return false;
+    MP_CopyStr(r.name, f[1].c_str(), sizeof(r.name)); MP_CopyStr(r.ip, f[3].c_str(), sizeof(r.ip));
+    if((r.kind == 8 || r.kind == 9) && !r.ip[0]) return false;
+    if(!r.name[0]) MP_CopyStr(r.name, r.ip, sizeof(r.name));
+    r.internet = r.kind == 1 && !r.ip[0];
+    return true;
+}
+static uint64_t s_nLCopiedAt = 0; static int s_nLCopiedWhat = 0, s_nLCopiedRow = -1;   // 1 = description icon, 2 = favorite row, 3 = neon list row
+static void LCopyInvite(const LRow& r, int what)
+{
+    char t[600];
+    if(!LInviteText(r, t, sizeof(t), false)) { SysMsg(COL_YELLOW, "This server has no invite code (no address yet)."); return; }
+    ImGui::SetClipboardText(t); Clipboard::Copy(t);
+    s_nLCopiedAt = MP_NowMs(); s_nLCopiedWhat = what;
+}
+// the paper icon (two sheets)
+static void LPaperIcon(ImDrawList* dl, ImVec2 c, float sz, ImU32 col)
+{
+    const float w = sz * 0.62f, h = sz * 0.80f, o = sz * 0.22f;
+    dl->AddRect(ImVec2(c.x - w * 0.5f + o * 0.5f, c.y - h * 0.5f - o * 0.5f), ImVec2(c.x + w * 0.5f + o * 0.5f, c.y + h * 0.5f - o * 0.5f), col, sz * 0.06f, 0, std::max(1.0f, sz * 0.09f));
+    const ImVec2 a(c.x - w * 0.5f - o * 0.5f, c.y - h * 0.5f + o * 0.5f), b(c.x + w * 0.5f - o * 0.5f, c.y + h * 0.5f + o * 0.5f);
+    dl->AddRectFilled(a, b, IM_COL32(24, 27, 32, 255), sz * 0.06f);
+    dl->AddRect(a, b, col, sz * 0.06f, 0, std::max(1.0f, sz * 0.09f));
+    for(int i = 1; i <= 3; ++i) { const float y = a.y + (b.y - a.y) * i / 4.5f; dl->AddLine(ImVec2(a.x + w * 0.18f, y), ImVec2(b.x - w * 0.18f, y), col, std::max(1.0f, sz * 0.06f)); }
+}
+static bool InviteCommand(const char* cmd, const char* arg)
+{
+    if(strcmp(cmd, "invite") && strcmp(cmd, "joincode")) return false;
+    while(arg && *arg == ' ') ++arg;
+    if(arg && *arg)
+    {
+        LRow r; if(!LInviteDecode(arg, r)) { SysMsg(COL_RED, "That is not an invite code (MP-...)."); return true; }
+        SysMsg(COL_SYSTEM, "*** Invite: joining %s ...", r.name);
+        LJoin(r);
+        return true;
+    }
+    // no code: the invite of the server you're on
+    if(client.GetState() != NET_CONNECTED) { SysMsg(COL_YELLOW, "/invite <code> joins a server. On a server, /invite copies its invite code."); return true; }
+    LRow r; memset(&r, 0, sizeof(r)); r.kind = 1; r.saved = -1;
+    MP_CopyStr(r.name, client.GetServerName()[0] ? client.GetServerName() : client.GetHost(), sizeof(r.name)); r.port = client.GetPort();
+    if(!IsLocalHost(client.GetHost())) MP_CopyStr(r.ip, client.GetHost(), sizeof(r.ip)); else r.internet = true;
+    if(IsOnDefault()) r.kind = 0; else if(MP::IsOnBcw()) r.kind = 3; else if(MP::IsOnMw3()) r.kind = 4; else if(MP::IsOnRp()) r.kind = 5; else if(MP::IsOnDz()) r.kind = 6; else if(MP::IsOnLg()) r.kind = 7;
+    else if(ConnectedToCoopProxy() && s_szCoopAddr[0]) { r.kind = 9; char h[96]; MP_CopyStr(h, s_szCoopAddr, sizeof(h)); char* c = strrchr(h, ':'); if(c) { *c = 0; r.port = atoi(c + 1); } MP_CopyStr(r.ip, h, sizeof(r.ip)); }
+    char code[300]; if(!LInviteCode(r, code, sizeof(code))) { SysMsg(COL_YELLOW, "No invite code for this server."); return true; }
+    LCopyInvite(r, 0);
+    SysMsg(COL_GREEN, "*** Invite code for %s copied: %s", r.name, code);
+    return true;
+}
 
 // ---- 3.25: region switch: Auto | Asia | Europe | NA | Oceania --------------------------------------
 // 3.25.1: it is an icon button (map pin) in the toolbar, next to the gear. Tapping it opens this small list under
@@ -1496,6 +1608,16 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
             float y0 = d.y + pad;
             // 1: description, IP, favourite
             dl->AddText(ImVec2(c1, y0), hc, "Server Description");
+            {   // 5.02.83: paper icon next to the title = copy this server's invite code / link
+                const float tw = ImGui::CalcTextSize("Server Description").x, isz = lh * 1.05f;
+                const ImVec2 ia(c1 + tw + UI::S(10), y0 - UI::S(4)), ib(ia.x + isz + UI::S(8), y0 + lh + UI::S(4));
+                ImGui::SetCursorScreenPos(ia);
+                if(ImGui::InvisibleButton("##invdesc", ImVec2(ib.x - ia.x, ib.y - ia.y))) LCopyInvite(r, 1);
+                if(ImGui::IsItemActive()) dl->AddRectFilled(ia, ib, IM_COL32(255, 255, 255, 30), UI::S(4));
+                LPaperIcon(dl, ImVec2((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f), isz, tc);
+                const bool cp = s_nLCopiedWhat == 1 && MP_NowMs() - s_nLCopiedAt < 1800;
+                dl->AddText(ImVec2(ib.x + UI::S(8), y0), cp ? IM_COL32(110, 200, 90, 255) : hc, cp ? "Invite copied" : "Copy invite");
+            }
             // 5.02.35: the gamemode logos under the description are gone again (5.02.31 had them): the text gets its space back
             LWrapText(dl, ImVec2(c1, y0 + lh + UI::S(6)), c2 - c1 - pad, e.y - pad - lh * 2.0f - UI::S(28), tc, r.desc[0] ? r.desc : "No description.");
             {
@@ -1524,9 +1646,22 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
                 dl->AddRectFilled(sa, sb, ImGui::IsItemActive() ? IM_COL32(255, 255, 255, 40) : IM_COL32(255, 255, 255, 14));
                 dl->AddText(ImVec2(sa.x + UI::S(10), sa.y + (sb.y - sa.y - lh) * 0.5f), tc, "Favorite");
                 LStar(dl, ImVec2(sb.x - UI::S(22), (sa.y + sb.y) * 0.5f), UI::S(11), IM_COL32(240, 200, 60, 255), fav);
+                float leftX = sa.x;
+                {   // 5.02.83: next to the Favorite star: copy the invite code / link (paper icon)
+                    const bool cp = s_nLCopiedWhat == 2 && MP_NowMs() - s_nLCopiedAt < 1800;
+                    const char* il = cp ? "Copied" : "Invite";
+                    const float iw = ImGui::CalcTextSize(il).x + UI::S(56);
+                    ImVec2 ia(sa.x - iw - UI::S(10), sa.y), ib(sa.x - UI::S(10), sb.y);
+                    ImGui::SetCursorScreenPos(ia);
+                    if(ImGui::InvisibleButton("##invfav", ImVec2(ib.x - ia.x, ib.y - ia.y))) LCopyInvite(r, 2);
+                    dl->AddRectFilled(ia, ib, ImGui::IsItemActive() ? IM_COL32(255, 255, 255, 40) : IM_COL32(255, 255, 255, 14));
+                    LPaperIcon(dl, ImVec2(ia.x + UI::S(22), (ia.y + ib.y) * 0.5f), lh * 0.95f, tc);
+                    dl->AddText(ImVec2(ia.x + UI::S(42), ia.y + (ib.y - ia.y - lh) * 0.5f), cp ? IM_COL32(110, 200, 90, 255) : tc, il);
+                    leftX = ia.x;
+                }
                 if(r.kind == 2 && r.saved >= 0 && !r.mine)
                 {   // saved server: Delete (the old trash button)
-                    ImVec2 da(sa.x - UI::S(130), sa.y), db(sa.x - UI::S(10), sb.y);
+                    ImVec2 da(leftX - UI::S(130), sa.y), db(leftX - UI::S(10), sb.y);
                     ImGui::SetCursorScreenPos(da);
                     if(ImGui::InvisibleButton("##del", ImVec2(db.x - da.x, db.y - da.y))) { ServerList::Remove(r.saved); s_szLSelKey[0] = 0; }
                     dl->AddRectFilled(da, db, ImGui::IsItemActive() ? IM_COL32(222, 74, 60, 120) : IM_COL32(222, 74, 60, 50));
@@ -1609,7 +1744,7 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
     }
     if(rows.empty())
         ImGui::TextDisabled(s_szSearch[0] ? "No server matches \"%s\"." : (s_nLTab == LT_FAVORITES ? "No favourite servers yet. Tap a server and press Favorite, or tap + to add one." :
-                            s_nLTab == LT_LAN ? "No Wi-Fi servers on this network yet. Host: tap Host offline server. Friend: Find host and join." : (s_nLTab == LT_INTERNET && OmpSub()) ? OmpEmptyText() : (s_nLTab == LT_INTERNET && OffNoInternet()) ? "No internet. Offline play: open the Lan tab (hotspot / same Wi-Fi)." : "Searching..."), s_szSearch);
+                            s_nLTab == LT_LAN ? "No Wi-Fi servers on this network yet. Host: tap Host offline server. Friend: Find host and join." : (s_nLTab == LT_INTERNET && OmpSub()) ? OmpEmptyText() : (s_nLTab == LT_INTERNET && s_nInetSub == 3) ? "Reading the co-op server list... (add your own in MP/coop_servers.txt: host:port name)" : (s_nLTab == LT_INTERNET && OffNoInternet()) ? "No internet. Offline play: open the Lan tab (hotspot / same Wi-Fi)." : "Searching..."), s_szSearch);
     LDragScroll();
     ImGui::EndChild();
     ImGui::EndChild();
@@ -2700,7 +2835,7 @@ static void RenderLauncher(void* openPtr)
         float y = wp.y + titleH + (tbH - btnH) * 0.5f;
         float sideW = ImMax(UI::S(300), ws.x * 0.17f);
         float x = wp.x + UI::S(10) + sideW + UI::S(18);
-        struct { const char* t; int tab, sub; } tabs[5] = { { "Internet", LT_INTERNET, 0 }, { "Featured", LT_INTERNET, 1 }, { "open.mp", LT_INTERNET, 2 }, { "Favorites", LT_FAVORITES, -1 }, { "Lan", LT_LAN, -1 } };   // 5.02.01: + open.mp; 5.02.39: - ReSA
+        struct { const char* t; int tab, sub; } tabs[6] = { { "Internet", LT_INTERNET, 0 }, { "Featured", LT_INTERNET, 1 }, { "open.mp", LT_INTERNET, 2 }, { "Co-op", LT_INTERNET, 3 }, { "Favorites", LT_FAVORITES, -1 }, { "Lan", LT_LAN, -1 } };   // 5.02.01: + open.mp; 5.02.39: - ReSA; 5.02.83: + Co-op
         if(!listTab)
         {   // 4.03: pages stay in the left sidebar - the top row only shows the page name
             const char* pt = s_nLTab == LT_ADD || s_nLTab == LT_HOSTED ? "Add server" : s_nLTab == LT_CLOUD ? "Cloud Storage" : s_nLTab == LT_PLAYERS ? "Players" :
@@ -2709,7 +2844,7 @@ static void RenderLauncher(void* openPtr)
                              (s_nLTab >= LT_SECTIONS && s_nLTab - LT_SECTIONS < FloatMenu::SectionCount()) ? FloatMenu::SectionTitle(s_nLTab - LT_SECTIONS) : "";
             dl->AddText(ImVec2(x, y + (btnH - ImGui::GetTextLineHeight()) * 0.5f), IM_COL32_WHITE, pt);
         }
-        for(int i = 0; i < 5 && listTab; ++i)
+        for(int i = 0; i < 6 && listTab; ++i)
         {
             ImVec2 ts = ImGui::CalcTextSize(tabs[i].t);
             float tw = ts.x + UI::S(44);

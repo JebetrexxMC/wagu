@@ -7,7 +7,7 @@
 (function (G, D) {
   'use strict';
   var $ = function (s, r) { return (r || D).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || D).querySelectorAll(s)); };
-  var VERSION = '1.5.3', MPVER = '5.02.82';
+  var VERSION = '1.5.4', MPVER = '5.02.83';
   var URLS = {
     lobby: 'https://raw.githubusercontent.com/JebetrexxMC/wagu/live-status/status.json',
     f247: 'https://raw.githubusercontent.com/JebetrexxMC/wagu/mp247-data/omp247.json',
@@ -44,7 +44,7 @@
     online: function () { return navigator.onLine; }, setup: function () { return '{"ok":true,"lib":"ok"}'; }, set: function () {}, startupVideo: function () { return ''; },
     get: function (id, url) { fetch(url).then(function (r) { return r.text().then(function (t) { G.CX_got(id, r.status, t); }); }).catch(function (e) { G.CX_got(id, 0, String(e)); }); },
     ping: function (id) { setTimeout(function () { G.CX_ping(id, 20 + Math.round(Math.random() * 180)); }, 300); },
-    play: function () { return 'ok'; }, openApp: function () { return false; }, open: function (u) { G.open(u, '_blank'); }, toast: function (t) { toast(t); }, exit: function () {}, log: function () {},
+    play: function () { return 'ok'; }, openApp: function () { return false; }, open: function (u) { G.open(u, '_blank'); }, toast: function (t) { toast(t); }, copy: function (t) { try { navigator.clipboard.writeText(t); } catch (e) {} }, exit: function () {}, log: function () {},
     obb: function () { return JSON.stringify({ main: { own: 1970000000, game: 1970000000, ownPath: '/storage/emulated/0/Android/obb/com.christe.mp/main.8.com.christe.mp.obb' }, patch: { own: 0, game: 625000000, ownPath: '/storage/emulated/0/Android/obb/com.christe.mp/patch.8.com.christe.mp.obb' }, ready: true, canAsk: true, gameAdded: true, gameImported: true, gameSize: 1.6e9, gameNeed: 'any GTA SA AML .apk: 2.10 (64-bit) or 2.00 (32-bit), AML Multiplayer switches its CPU mode to fit', edition: '64', has32: true, gameAbi: '32-bit only (armeabi-v7a)', editionNeed: G.location.hash.indexOf('ed32') >= 0 ? '32' : '', editionText: 'This GTA SA is 32-bit (GTA SA 2.00, no arm64-v8a). AML Multiplayer switches itself to 32-bit mode to run it: Android asks once to reinstall AML Multiplayer, your settings, game files and the added GTA SA stay.' }); },
     obbCopy: function (id) { var d = 0; var t = setInterval(function () { d += 0.2; G.CX_prog(id, d >= 1 ? 'done' : 'copy', d * 2.6e9, 2.6e9, d >= 1 ? 'Game files ready' : 'main'); if (d >= 1) clearInterval(t); }, 400); },
     obbDownload: function (id) { var d = 0; var t = setInterval(function () { d += 0.25; G.CX_prog(id, d >= 1 ? 'done' : 'download', d * 2.6e9, 2.6e9, d >= 1 ? 'Game files ready - tap Play' : 'main.8 OBB'); if (d >= 1) clearInterval(t); }, 400); }, gameDownload: function (id) { var d = 0; var t = setInterval(function () { d += 0.25; G.CX_prog(id, d >= 1 ? 'done' : 'download', d * 2.6e9, 2.6e9, d >= 1 ? 'Game files ready - tap Play' : 'main.8 OBB'); if (d >= 1) clearInterval(t); }, 400); }, vcDownload: function (id) { var d = 0; var t = setInterval(function () { d += 0.25; G.CX_prog(id, d >= 1 ? 'done' : 'download', d * 2.6e9, 2.6e9, d >= 1 ? 'Game files ready - tap Play' : 'main.8 OBB'); if (d >= 1) clearInterval(t); }, 400); },
@@ -103,6 +103,33 @@
   function rowKey(r) { return r.kind + '|' + (r.host || r.name).toLowerCase() + '|' + r.port; }
   function isVc(name, mode) { return /vice ?city|\bvc\b|vclan/i.test((name || '') + ' ' + (mode || '')); }
   function joinSpec(r) { if (r.kind === 'coop') return 'coop|' + r.host + '|' + r.port + '|' + r.name; return r.kind === 'mp' || r.kind === 'lan' ? 'mp|' + r.name + '|' + r.port + '|' + (r.host || '') : 'omp|' + r.host + '|' + r.port + '|' + r.name; }
+  // 1.5.4: invite code / link for every server (same code as the MP mod: "MP-" + base64url("kind|name|port|host"))
+  var B64U = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  function b64uEnc(str) { var b = unescape(encodeURIComponent(str)), o = '', v = 0, n = 0; for (var i = 0; i < b.length; i++) { v = (v << 8) | b.charCodeAt(i); n += 8; while (n >= 6) { n -= 6; o += B64U[(v >> n) & 63]; } v &= 0xFFFF; } if (n > 0) o += B64U[(v << (6 - n)) & 63]; return o; }
+  function b64uDec(s) { var o = '', v = 0, n = 0; for (var i = 0; i < s.length; i++) { var k = B64U.indexOf(s[i]); if (k < 0) break; v = (v << 6) | k; n += 6; if (n >= 8) { n -= 8; o += String.fromCharCode((v >> n) & 255); } v &= 0xFFFF; } try { return decodeURIComponent(escape(o)); } catch (e) { return o; } }
+  var FEATK = { bcw: 3, mw3: 4, rp: 5, dz: 6, lg: 7 };
+  function inviteCode(r) {
+    var k, host = r.host || '';
+    if (r.kind === 'coop') k = 9; else if (r.kind === 'omp') k = 8;
+    else { var f = featOf(r.name); k = f ? FEATK[f[1]] : (/^MP LAN Server$/i.test(r.name) ? 0 : 1); if (k !== 1) host = ''; }
+    if ((k === 8 || k === 9) && !host) return '';
+    return 'MP-' + b64uEnc(k + '|' + r.name + '|' + r.port + '|' + host);
+  }
+  function inviteText(r) { var c = inviteCode(r); return c ? 'Join me on ' + r.name + ' (AML Multiplayer)\nInvite code: ' + c + '\nLink: mp://join/' + c + '\nIn the game: /invite ' + c : ''; }
+  function inviteRow(txt) {
+    var m = /MP-([A-Za-z0-9_-]+)/.exec(txt || ''); if (!m) return null;
+    var f = b64uDec(m[1]).split('|'); if (f.length < 4) return null;
+    var k = f[0] | 0, port = f[2] | 0; if (port <= 0 || port > 65535) return null;
+    var r = k === 9 ? { kind: 'coop', host: f[3], port: port, name: f[1] || f[3], mode: 'Co-op (story)' } : k === 8 ? { kind: 'omp', host: f[3], port: port, name: f[1] || f[3] } : { kind: 'mp', host: f[3], port: port, name: f[1] };
+    if ((r.kind !== 'mp' && !r.host) || !r.name) return null;
+    r.players = 0; r.max = 0; r.game = isVc(r.name, r.mode) ? 'vc' : 'sa'; r.key = rowKey(r); return r;
+  }
+  function copyInvite(k) { var r = rowBy(k); var t = r && inviteText(r); if (!t) { toast('No invite code for this server'); return; } X.copy(t); toast('Invite copied: ' + inviteCode(r)); }
+  function joinInvite() {
+    dialog('Join with invite code', '<input class="inp" id="invInp" placeholder="MP-... or mp://join/MP-..." style="width:100%">', [['Cancel', ''], ['Join', 'go']], function (i) {
+      if (i !== 1) return; var r = inviteRow(($('#invInp').value || '').trim()); if (!r) { toast('That is not an invite code'); return false; } join(r);
+    });
+  }
   // 1.2: the row / pane background is the MP mod's server picture (bg_server.jar), not a logo icon
   var FEAT = [[/brief ?case/i, 'bcw', 'Brief Case War'], [/modern warfare|mw3/i, 'mw3', 'MW3'], [/mega vil/i, 'rp', 'Roleplay'], [/day ?z/i, 'dz', 'Day Z'], [/league/i, 'lg', 'Rocket Soccer']];
   function featOf(name) { for (var i = 0; i < FEAT.length; i++) if (FEAT[i][0].test(name || '')) return FEAT[i]; return null; }
@@ -461,7 +488,8 @@
     else rr = '<div class="none">Loading rules...</div>';
     var web = ru && ru.weburl ? ru.weburl : '';
     var who = r.players ? r.players + ' player' + (r.players === 1 ? '' : 's') + ' online. Names show in the game (Tab).' : 'Nobody is playing right now.';
-    return '<div class="pane"><div class="sel"><i class="rbg" style="background-image:url(' + bgOf(r) + ')"></i><div style="min-width:0;flex:1"><b>' + esc(r.name) + '</b><span>' + esc(r.kind === 'mp' ? 'MP lobby, port ' + r.port : r.kind === 'coop' ? 'Co-op ' + (r.src === 'lan' ? 'on this Wi-Fi, ' : '') + r.host + ':' + r.port : r.host + ':' + r.port) + '</span><span class="pf">' + esc(r.mode || '') + ' &middot; ' + (r.cc === 'global' ? 'Global' : esc((r.cc || ccFromLang(r.lang) || '-').toUpperCase())) + '</span></div><a data-fav="' + esc(r.key) + '" title="Favorite" style="color:' + (S.favs[r.key] ? 'var(--mid)' : 'var(--dim)') + '">' + ic('star') + '</a></div>' +
+    return '<div class="pane"><div class="sel"><i class="rbg" style="background-image:url(' + bgOf(r) + ')"></i><div style="min-width:0;flex:1"><b>' + esc(r.name) + '</b><span>' + esc(r.kind === 'mp' ? 'MP lobby, port ' + r.port : r.kind === 'coop' ? 'Co-op ' + (r.src === 'lan' ? 'on this Wi-Fi, ' : '') + r.host + ':' + r.port : r.host + ':' + r.port) + '</span><span class="pf">' + esc(r.mode || '') + ' &middot; ' + (r.cc === 'global' ? 'Global' : esc((r.cc || ccFromLang(r.lang) || '-').toUpperCase())) + '</span></div><a data-inv="' + esc(r.key) + '" title="Copy invite code / link" style="color:var(--dim);margin-right:10px">' + ic('copy') + '</a><a data-fav="' + esc(r.key) + '" title="Favorite" style="color:' + (S.favs[r.key] ? 'var(--mid)' : 'var(--dim)') + '">' + ic('star') + '</a></div>' +
+      (inviteCode(r) ? '<div class="kvr" data-inv="' + esc(r.key) + '" style="cursor:pointer"><span>' + ic('copy') + ' Invite code</span><span>' + esc(inviteCode(r).slice(0, 18)) + '&hellip; Copy</span></div>' : '') +
       '<div class="ph"><span>Player</span><span>Score</span></div><div class="pl"><div class="none">' + esc(who) + '</div></div>' +
       '<div class="ph"><span>Rule</span><span>Value</span></div><div class="ru">' + rr + '</div>' + (web ? '<a class="web" data-open-url="' + esc(/^https?:/.test(web) ? web : 'http://' + web) + '">' + esc(web) + '</a>' : '') + '</div>';
   }
@@ -509,6 +537,7 @@
   function bindIn(P) {
     $$('[data-go]', P).forEach(function (a) { a.onclick = function () { go(a.dataset.go); }; });
     $$('[data-fav]', P).forEach(function (f) { f.onclick = function (e) { e.stopPropagation(); toggleFav(f.dataset.fav); }; });
+    $$('[data-inv]', P).forEach(function (f) { f.onclick = function (e) { e.stopPropagation(); copyInvite(f.dataset.inv); }; });
     $$('[data-open-url]', P).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); X.open(a.dataset.openUrl); }; });
     $$('[data-act]', P).forEach(function (b) { b.onclick = function () { act(b.dataset.act); }; });
   }
@@ -834,7 +863,7 @@
   var MENUS = {
     file: [['Connect', 'connect'], ['Exit', 'exit']],
     view: [['Internet', 'v-internet'], ['Featured', 'v-featured'], ['Favorites', 'v-favorites'], ['Lan', 'v-lan'], ['Hosted (open.mp)', 'v-hosted'], ['Communities', 'v-explore']],
-    servers: [['Connect', 'connect'], ['Add server (host:port)', 'add'], ['Add to favorites', 'fav'], ['Refresh', 'refresh'], ['Search Lan', 'lan']],
+    servers: [['Connect', 'connect'], ['Join with invite code', 'invite'], ['Copy invite code', 'copyinv'], ['Add server (host:port)', 'add'], ['Add to favorites', 'fav'], ['Refresh', 'refresh'], ['Search Lan', 'lan']],
     tools: [['Play GTA SA / VC', 'v-game'], ['Storage', 's-storage'], ['Game settings', 's-game'], ['Settings', 's-account']],
     help: [['About AML Multiplayer', 'v-about'], ['MP Discord', 'discord'], ['MP YouTube', 'youtube']]
   };
@@ -842,6 +871,7 @@
     if (k === 'connect') join(rowBy(S.sel)); else if (k === 'exit') X.exit();
     else if (k.indexOf('v-') === 0) go(k.slice(2)); else if (k.indexOf('s-') === 0) go('settings', k.slice(2));
     else if (k === 'add') addServer(); else if (k === 'fav') { if (S.sel) toggleFav(S.sel); }
+    else if (k === 'invite') joinInvite(); else if (k === 'copyinv') { if (S.sel) copyInvite(S.sel); else toast('Select a server first'); }
     else if (k === 'refresh') { readInfo(); loadServers(); if (S.page === 'lan') scanLan(); if (S.page === 'coop') loadCoop(); }
     else if (k === 'lan') go('lan'), scanLan();
     else if (k === 'discord') X.open(DISCORD); else if (k === 'youtube') X.open(YOUTUBE);
@@ -859,6 +889,7 @@
     var qt; $('#q').oninput = function () {
       clearTimeout(qt); var v = this.value; qt = setTimeout(function () {
         S.q = v; if (/^[\w.-]+:\d{2,5}$/.test(v.trim())) { addressRow(v.trim()); return; }
+        if (/MP-[A-Za-z0-9_-]{6,}/.test(v)) { var ir = inviteRow(v); if (ir) { join(ir); return; } }
         if (S.q && !LISTS[S.page] && S.page !== 'explore') S.page = 'internet';
         render(); pingVisible(); $('#q').focus();
       }, 220);

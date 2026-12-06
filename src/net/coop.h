@@ -29,6 +29,12 @@ enum eCoopOp : uint8_t
     COOP_CUT,          // host -> partner: a = 1 cutscene on / 0 off, pos = where CJ stands, f = heading
     COOP_SKIP,         // either: a = 1 asks to skip / agrees, 0 declines
     COOP_WORLD,        // host -> partner: a = minute of the day, b = weather
+    // 5.02.83: the remaining story syncs (SA:COOP style). Older servers relay them as they are (the default case).
+    COOP_WANTED,       // host -> partner: a = the host's stars, b = 1 on a mission; pos = host (a partner near the host gets them)
+    COOP_DISARM,       // host -> partner: the story took all of CJ's weapons; pos = host (a partner near the host loses theirs)
+    COOP_MOVED,        // host -> partner: the mission moved CJ far away (cutscene end, mission start); pos / f = where to
+    COOP_CAR,          // host -> partner: a = vehicle model the host got in, b = 1 no free seat for you; pos / f = the car
+    COOP_STATE,        // partner -> host: a = 1 I died on the mission (the host's screen tells it)
 };
 
 #define COOP_CHUNK 900

@@ -90,6 +90,9 @@ static void (*SpriteDraw)(CSprite2d*, const struct CRect&, const struct CRGBA&) 
 static void* (*AddPed)(int type, unsigned int mi, const CVector& at, int unk) = nullptr;
 static void  (*RemovePed)(void* ped) = nullptr;
 static void  (*PedSetModelIndex)(void* ped, unsigned int mi) = nullptr;   // 4.13.40: class skins (VC:MP CPlayerPed::SetModel)
+static void  (*PedDress)(void* ped) = nullptr;            // 5.02.83: CPed::Dress (SetModelIndex + idle anim + state reset)
+static void  (*PedDeleteRwObject)(void* ped) = nullptr;   // 5.02.83: CPed / CEntity::DeleteRwObject (old body off, refs right)
+static void** s_pModelInfoPtrs = nullptr;                 // 5.02.83: CModelInfo::ms_modelInfoPtrs (skip skins with no model info)
 static int   (*GetPedRef)(void* ped) = nullptr;
 static void* (*GetPed)(int ref) = nullptr;
 static void  (*PedTeleport)(void* ped, CVector at) = nullptr;
@@ -1618,7 +1621,30 @@ static void SpawnClass(int idx)
     if(idx < 0 || idx >= (int)s_VcClasses.size()) return;
     s_Spawn = SpawnJob(); s_Spawn.idx = idx; s_Spawn.stage = 1;
 }
-static bool SkinUsable(int skin) { return PedSetModelIndex && skin >= 1 && skin <= 106 && skin != 8; }
+static bool SkinUsable(int skin)
+{
+    if(!PedSetModelIndex || skin < 1 || skin > 106 || skin == 8) return false;
+    if(s_pModelInfoPtrs && !s_pModelInfoPtrs[skin]) return false;   // 5.02.83: an id this game's peds.ide doesn't have
+    return true;
+}
+// 5.02.83: the faction / class pick still crashed: CPed::SetModelIndex alone gives the player a new body with no
+// animation on it at all (no idle), and the next CPlayerPed::ProcessControl reads the missing association. The game's
+// own skin change (CPed::Undress + CPed::Dress, the UNDRESS_CHAR / DRESS_CHAR path) deletes the old body with the old
+// model's refs, sets the index, makes the new body, adds the idle anim and resets the ped state. Do the same here.
+static void ChangePlayerSkin(void* ped, int skin)
+{
+    int16_t* mi = (int16_t*)((uint8_t*)ped + ENT_MODEL);
+    if(PedDress && PedDeleteRwObject)
+    {
+        PedDeleteRwObject(ped);    // old body + old model ref
+        *mi = (int16_t)skin;
+        PedDress(ped);             // SetModelIndex(skin) + idle anim + PED_IDLE
+        logger->Info("Vice City: class skin %d set (Dress)", skin);
+        return;
+    }
+    PedSetModelIndex(ped, (unsigned)skin);
+    logger->Info("Vice City: class skin %d set (SetModelIndex only - CPed::Dress not found)", skin);
+}
 static void SpawnStep(uint64_t now)
 {
     if(!s_Spawn.stage || now < s_Spawn.at) return;
@@ -1647,7 +1673,7 @@ static void SpawnStep(uint64_t now)
             bool ok = Cmd(OP_HAS_MODEL_LOADED, "i", k.skin);
             if(!ok && !s_Spawn.forced && now >= s_Spawn.until - 2000) { s_Spawn.forced = true; ok = LoadModel(k.skin); }
             if(!ok && now < s_Spawn.until) { s_Spawn.at = now + 100; return; }
-            if(ok && LoadAnimBlock(VcSkinAnimBlock(k.skin))) PedSetModelIndex(ped, (unsigned)k.skin);
+            if(ok && LoadAnimBlock(VcSkinAnimBlock(k.skin))) ChangePlayerSkin(ped, k.skin);
             else logger->Info("Vice City: class skin %d did not load - the spawn keeps the current skin", k.skin);
         }
         s_Spawn.stage = 3; s_Spawn.at = now + 100;   // weapons on the next frame, on the new body
@@ -2277,6 +2303,10 @@ bool Start()
     Sym(GetPed, "_ZN6CPools6GetPedEi", missing);
     Sym(PedTeleport, "_ZN4CPed8TeleportE7CVector", missing);
     Sym(PedSetModelIndex, "_ZN4CPed13SetModelIndexEj", missing);   // 4.13.40
+    Sym(PedDress, "_ZN4CPed5DressEv", missing);                     // 5.02.83: safe class skin change
+    PedDeleteRwObject = (decltype(PedDeleteRwObject))aml->GetSym(s_hGame, "_ZN4CPed14DeleteRwObjectEv");
+    if(!PedDeleteRwObject) Sym(PedDeleteRwObject, "_ZN7CEntity14DeleteRwObjectEv", missing);
+    s_pModelInfoPtrs = (void**)aml->GetSym(s_hGame, "_ZN10CModelInfo16ms_modelInfoPtrsE");
     memset(s_PlayerTeam, VCMP_TEAM_NONE, sizeof(s_PlayerTeam));
     Sym(SetHeading, "_ZN10CPlaceable10SetHeadingEf", missing);
     Sym(SetHelpMessage, "_ZN4CHud14SetHelpMessageEPtbbb", missing);

@@ -426,7 +426,12 @@ static void NeonBrowser(ImDrawList* dl, ImVec2 ds)
                 const bool fav = LIsFav(r.name, r.port);
                 LStar(cl, sc, 8 * u, fav ? kNGold : IM_COL32(150, 152, 158, 255), fav);
                 ImGui::PushID(i + 100000);
-                if(NeonHit("##star", ImVec2(sc.x - 18 * u, a.y + 20 * u), ImVec2(sc.x + 18 * u, b.y - 20 * u))) LSetFav(r.name, r.port, !fav);
+                if(NeonHit("##star", ImVec2(sc.x - 18 * u, a.y + 20 * u), ImVec2(sc.x + 9 * u, b.y - 20 * u))) LSetFav(r.name, r.port, !fav);
+                // 5.02.83: next to the star: copy the invite code / link (paper icon)
+                const ImVec2 pc(sc.x + 16 * u, a.y + rh * 0.5f);
+                const bool cp = s_nLCopiedWhat == 3 && s_nLCopiedRow == i && MP_NowMs() - s_nLCopiedAt < 1500;
+                LPaperIcon(cl, pc, 13 * u, cp ? IM_COL32(110, 200, 90, 255) : IM_COL32(170, 174, 182, 255));
+                if(NeonHit("##inv", ImVec2(pc.x - 7 * u, a.y + 20 * u), ImVec2(pc.x + 9 * u, b.y - 20 * u))) { LCopyInvite(r, 3); s_nLCopiedRow = i; }
                 ImGui::PopID();
             }
             cl->AddLine(ImVec2(X(786), a.y + 26 * u), ImVec2(X(786), b.y - 26 * u), kNLine, 1.1f * u);
@@ -479,7 +484,7 @@ static void NeonBrowser(ImDrawList* dl, ImVec2 ds)
         dl->AddRectFilled(sa, sb, IM_COL32(9, 10, 12, 255), 4 * u); dl->AddRect(sa, sb, kNLine, 4 * u, 0, 1.1f * u);
         NeonText(dl, uf, 9.5f * u, ImVec2(sa.x + 11 * u, sa.y + 9 * u), kNGrey, "SERVER LINK", 1.4f * u);
         char link[128];
-        if(r.ip[0]) snprintf(link, sizeof(link), "mp://%s:%d", r.ip, r.port); else snprintf(link, sizeof(link), "mp://%s", r.name);
+        if(!LInviteText(r, link, sizeof(link), true)) { if(r.ip[0]) snprintf(link, sizeof(link), "mp://%s:%d", r.ip, r.port); else snprintf(link, sizeof(link), "mp://%s", r.name); }   // 5.02.83: the invite link
         NeonText(dl, uf, 12 * u, ImVec2(sa.x + 11 * u, sa.y + 27 * u), kNText, link);
         {
             const ImVec2 ca(sb.x - 106 * u, sa.y + 10 * u), cb(sb.x - 10 * u, sb.y - 10 * u);
@@ -488,7 +493,7 @@ static void NeonBrowser(ImDrawList* dl, ImVec2 ds)
             dl->AddRect(ImVec2(ca.x + 12 * u, ca.y + 6 * u), ImVec2(ca.x + 20 * u, ca.y + 16 * u), kNGold, 1 * u, 0, 1.1f * u);
             const bool copied = MP_NowMs() - s_nNeonCopiedAt < 1500;
             NeonText(dl, uf, 9.5f * u, ImVec2(ca.x + 28 * u, ca.y + 9 * u), kNGold, copied ? "COPIED" : "COPY LINK", 1.0f * u);
-            if(NeonHit("##nbCopy", ca, cb)) { ImGui::SetClipboardText(link); s_nNeonCopiedAt = MP_NowMs(); }
+            if(NeonHit("##nbCopy", ca, cb)) { char t[600]; if(LInviteText(r, t, sizeof(t), false)) { ImGui::SetClipboardText(t); Clipboard::Copy(t); } else ImGui::SetClipboardText(link); s_nNeonCopiedAt = MP_NowMs(); }   // 5.02.83: code + link
         }
         // players / ping / mode boxes
         const float bw = (sb.x - sa.x - 2 * 8 * u) / 3.0f, by0 = pa.y + 275 * u, by1 = pa.y + 331 * u;
@@ -1759,7 +1764,7 @@ static void NeonPBrowse(float W, float H)
         Quad(px, sy0, px + pw, sy1, TM_GLASS(120)); NeonPFrame(px, sy0, px + pw, sy1, 1.1f * u, TM_EDGE(40));
         NeonPText(F_CAPS, "SERVER LINK", px + 11 * u, sy0 + 9 * u, 9.5f * u, NC(130, 134, 142), 1.4f * u);
         char link[128];
-        if(r.ip[0]) snprintf(link, sizeof(link), "mp://%s:%d", r.ip, r.port); else snprintf(link, sizeof(link), "mp://%s", r.name);
+        if(!LInviteText(r, link, sizeof(link), true)) { if(r.ip[0]) snprintf(link, sizeof(link), "mp://%s:%d", r.ip, r.port); else snprintf(link, sizeof(link), "mp://%s", r.name); }   // 5.02.83: the invite link
         char la[128]; NeonPAscii(la, sizeof(la), link, false);
         const float cbx1 = px + pw - 10 * u, cbx0 = cbx1 - 104 * u;
         NeonPText(F_UI, NeonFit(F_UI, la, 12.5f * u, cbx0 - px - 20 * u).c_str(), px + 11 * u, sy0 + 28 * u, 12.5f * u, TM_TEXT());

@@ -387,6 +387,12 @@ public class MainActivity extends Activity {
         }
         boolean has(String a) { try { getAssets().open(a).close(); return true; } catch (Exception e) { return false; } }
         @JavascriptInterface public boolean online() { return isOnline(); }
+        @JavascriptInterface public void copy(final String t) {   // 1.5.4: invite code / link
+            runOnUiThread(new Runnable() { public void run() { try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("MP invite", t));
+            } catch (Exception e) { } } });
+        }
         @JavascriptInterface public String setup() { return setupDate2().toString(); }
         @JavascriptInterface public void set(String k, String v) {
             prefs.edit().putString(k, v).apply();

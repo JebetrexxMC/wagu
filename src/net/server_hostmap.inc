@@ -199,7 +199,9 @@ void MPServer::CoopHandle(int slot, const uint8_t* data, int len)
             if(to >= MP_MAX_PLAYERS || !m_Slots[to].used) return;
             // host-only messages from the host, partner-only from the partner
             const bool fromHost = m_CoopHost[slot];
-            if((c.op == COOP_SAVE_BEGIN || c.op == COOP_SAVE_CHUNK || c.op == COOP_MISSION || c.op == COOP_WEAPON || c.op == COOP_REWARD || c.op == COOP_CUT || c.op == COOP_WORLD) && !fromHost) return;
+            if((c.op == COOP_SAVE_BEGIN || c.op == COOP_SAVE_CHUNK || c.op == COOP_MISSION || c.op == COOP_WEAPON || c.op == COOP_REWARD || c.op == COOP_CUT || c.op == COOP_WORLD ||
+                c.op == COOP_WANTED || c.op == COOP_DISARM || c.op == COOP_MOVED || c.op == COOP_CAR) && !fromHost) return;
+            if(c.op == COOP_STATE && fromHost) return;
             if((c.op == COOP_SAVE_ACK || c.op == COOP_SAVE_DONE) && fromHost) return;
             c.other = (uint8_t)slot;
             int n = COOP_HEAD;

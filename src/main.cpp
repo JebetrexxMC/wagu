@@ -658,8 +658,13 @@ static inline bool ScreenBlocksGame()
     return s_nScreenBlockMs && MP_NowMs() - s_nScreenBlockMs < 350;   // the release of the last tap too
 }
 // 5.02.81: joystick edge = sprint, a fast joystick flick no longer sprints (Settings > Joystick edge = sprint)
-DECL_HOOK(bool, Pad_GetSprint, void* self)                  { bool o = Pad_GetSprint(self); return Game::StickSprintFilter(o, false, MP::settings.stickSprint && !ScreenBlocksGame()); }
-DECL_HOOK(bool, Pad_SprintJustDown, void* self)             { bool o = Pad_SprintJustDown(self); return Game::StickSprintFilter(o, true, MP::settings.stickSprint && !ScreenBlocksGame()); }
+// 5.02.83: sliding the joystick up no longer sprints (the joystick walks / runs, the sprint button sprints). 2.00 builds
+//          export CPad::GetSprint(int) - it was not hooked there, so the fix never ran on 32-bit.
+static inline bool SprintEdgeOn()  { return MP::settings.stickSprint && !ScreenBlocksGame(); }
+static inline bool SprintBlockOn() { return MP::settings.noStickSprint && !ScreenBlocksGame(); }
+DECL_HOOK(bool, Pad_GetSprint, void* self)                  { bool o = Pad_GetSprint(self); return Game::StickSprintFilter(o, false, SprintEdgeOn(), SprintBlockOn()); }
+DECL_HOOK(bool, Pad_GetSprintI, void* self, int type)       { bool o = Pad_GetSprintI(self, type); return Game::StickSprintFilter(o, false, SprintEdgeOn(), SprintBlockOn()); }
+DECL_HOOK(bool, Pad_SprintJustDown, void* self)             { bool o = Pad_SprintJustDown(self); return Game::StickSprintFilter(o, true, SprintEdgeOn(), SprintBlockOn()); }
 DECL_HOOK(bool, Pad_CycleWeapL, void* self)                 { return ScreenBlocksGame() ? false : Pad_CycleWeapL(self); }
 DECL_HOOK(bool, Pad_CycleWeapR, void* self)                 { return ScreenBlocksGame() ? false : Pad_CycleWeapR(self); }
 DECL_HOOK(bool, Hid_JustPressed, int m)                     { return ScreenBlocksGame() ? false : Hid_JustPressed(m); }
@@ -1092,9 +1097,11 @@ static void HookTouchInterface()
         int before = hooked;
         HOOK_IF(Pad_GetSprint, "_ZN4CPad9GetSprintEv");
         if(hooked == before) HOOK_IF(Pad_GetSprint, "_ZNK4CPad9GetSprintEv");
+        if(hooked == before) HOOK_IF(Pad_GetSprintI, "_ZN4CPad9GetSprintEi");     // 5.02.83: 2.00 (armeabi-v7a)
+        if(hooked == before) HOOK_IF(Pad_GetSprintI, "_ZNK4CPad9GetSprintEi");
         HOOK_IF(Pad_SprintJustDown, "_ZN4CPad14SprintJustDownEv");
         if(hooked == before + 1) HOOK_IF(Pad_SprintJustDown, "_ZNK4CPad14SprintJustDownEv");
-        logger->Info("5.02.81: joystick edge sprint: %d of 2 sprint checks hooked", hooked - before);
+        logger->Info("5.02.83: joystick walk / run (sprint = button): %d of 2 sprint checks hooked", hooked - before);
     }
     HOOK_IF(Pad_CycleWeapR,    "_ZN4CPad24CycleWeaponRightJustDownEv");
     HOOK_IF(Hid_JustPressed,   "_ZN4CHID13IsJustPressedE10HIDMapping");

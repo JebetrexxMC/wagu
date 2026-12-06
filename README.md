@@ -838,6 +838,15 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### MP 5.02.83 + AML Multiplayer 1.5.4 + VICE Loader 5.02.83
+- **Invite codes and links for every server:** each server (Internet, Featured, Co-op, LAN and your own) has an invite code `MP-...` and a link `mp://join/<code>`. A paper icon next to the Favorite star and next to "Server Description" copies it (the button shows "Copied"). In chat, `/invite <code>` joins that server and `/invite` alone copies the code of the server you are on. The neon list has the same paper icon next to the star, and SERVER LINK / COPY use the invite.
+- **AML Multiplayer 1.5.4:** the same invite code in the server pane (copy icon next to the star, an "Invite code ... Copy" row), "Join with invite code" / "Copy invite code" in the menu, and pasting an `MP-` code in search joins it.
+- **Co-op tab in the mod:** the classic in-game launcher now has the Co-op tab too (it was only in the AML Multiplayer app).
+- **Co-op syncs (from sa-coop):** on a mission the host's wanted stars, being disarmed (weapons gone), big teleports (more than 120 m, the partner comes along), and the host's vehicle (the partner gets the same car and sits in it; it goes away after the host gets out) reach the partner. A partner who dies on a mission respawns next to the host. Older servers pass the new messages through unchanged.
+- **Joystick no longer starts a sprint:** pushing the stick to its edge or flicking it made the player sprint. A sprint that starts within 350 ms of the stick reaching its edge is now blocked, and the sprint button still works. Settings: "Joystick never sprints" (on by default; INI `NoStickSprint`, the old behaviour with `StickEdgeSprint=1`). `CPad::GetSprint(int)` (2.00 32-bit) is now hooked as well.
+- **GTA Vice City: picking a class / faction (VC:MP) no longer crashes:** the skin was changed with `CPed::SetModelIndex` alone, which leaves the new body with no animation on it, so the next player update crashed. The skin is now changed the game's own way (`CPed::DeleteRwObject` + `CPed::Dress`, the UNDRESS_CHAR / DRESS_CHAR path: idle animation and ped state reset), and skins this game has no model for are skipped. mp_log.txt says "class skin N set (Dress)". VICE Loader 5.02.83 carries this libMP.
+- Not tested on a device yet.
+
 ### AML Multiplayer 1.5.3
 - **Game credits**: About has a new Game credits card, and Settings > Storage > GTA SA game has a credit line. GTA San Andreas and GTA Vice City are by Rockstar Games (Take-Two Interactive). The GTA SA AML build and fastman92 Limit Adjuster are by fastman92, and AndroidModLoader (AML) is by RusJJ. AML Multiplayer is a fan launcher, not made or approved by Rockstar Games.
 - Not touched: the loading screens, the neon join and < Spawn >.

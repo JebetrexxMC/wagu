@@ -66,8 +66,8 @@ struct MPSettings
     int   serverIcon        = 0;       // 2.24: icon of the server you host: 0 = default (main_df_icon.png), 1..250 = icon_N.png
     bool  fullProgressDefault = true;  // 100% save while on the default server (2.10)
     bool  syncAnims         = true;    // 2.13: copy other players' animations onto their avatars
-    bool  stickSprint       = true;    // 5.02.81: joystick pushed to the edge (up / side / down) = sprint, inside = normal walk / run;
-                                       //          a fast flick of the joystick no longer starts a sprint by itself
+    bool  stickSprint       = false;   // 5.02.81: joystick pushed to the edge (up / side / down) = sprint (5.02.83: off by default)
+    bool  noStickSprint     = true;    // 5.02.83: sliding the joystick up never sprints - the joystick walks / runs, the sprint button sprints
     bool  brokerStandby     = true;    // 3.24: one of the 100 standby Brokers (hosts an offline featured server in the background)
     bool  syncEnv           = true;    // 2.13: explosions, fires, dropped weapons
     bool  syncNpcs          = true;    // 2.18: people + traffic shared with the players around you
