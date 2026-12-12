@@ -1,0 +1,28 @@
+MP 5.02.83 + MonetLoader (separate libMonetLoader32.so / libMonetLoader64.so)
+==========================================================================
+libMP32.so / libMP64.so are the unchanged MP 5.02.83 release files (byte for byte, nothing changed in the mod).
+libMonetLoader32.so / libMonetLoader64.so are MonetLoader for MP (MonetLoaderOSS in the wagu repo), built
+with Android NDK r27c - the same source as the copy built into libMP.
+
+Contents
+  libs/armeabi-v7a/libMP32.so            MP, 32-bit game (GTA SA 2.00, GTA VC 32-bit)
+  libs/armeabi-v7a/libMonetLoader32.so   MonetLoader, 32-bit game
+  libs/arm64-v8a/libMP64.so              MP, 64-bit game (GTA SA 2.10+, GTA VC 64-bit)
+  libs/arm64-v8a/libMonetLoader64.so     MonetLoader, 64-bit game
+  moonloader/                            the whole moonloader folder (scripts, lib/, config/, resource/ ...)
+
+Install (GTA SA with AML)
+  1. Copy the two files of your game's CPU to the AML mods folder
+       /sdcard/Android/data/com.rockstargames.gtasa/mods/
+       32-bit: libMP32.so + libMonetLoader32.so     64-bit: libMP64.so + libMonetLoader64.so
+     (Copying all four also works: AML skips the build that doesn't match the game.)
+  2. Copy the folder moonloader/ with ALL its subfolders to
+       /sdcard/Android/data/com.rockstargames.gtasa/files/TYFMC/MP/moonloader/
+     (Android_unprotected/data/... instead of Android/data/... if your AML uses that.)
+  3. Start the game. libMP sees the separate MonetLoader (com.monetloader.aml) and does not start its
+     built-in copy, so only one MonetLoader runs. Scripts: files/TYFMC/MP/moonloader/*.lua,
+     log: files/TYFMC/MP/moonloader/moonloader.log.
+
+Notes
+  - Do not also keep an old file named libmonetloader.so in mods/ - libMP moves that name to *.old.
+  - Built-in MonetLoader only (no separate files): just remove libMonetLoader32/64.so again.

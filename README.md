@@ -838,6 +838,11 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### MP 5.02.83: separate MonetLoader package
+- **MP-5.02.83-MonetLoader.zip** (release v5.02.83): `libMP32.so` / `libMP64.so` unchanged (the same release files, byte for byte), plus `libMonetLoader32.so` / `libMonetLoader64.so` and the whole `moonloader/` folder. Nothing in the mod changed.
+- `libMonetLoader32.so` / `libMonetLoader64.so` are MonetLoaderOSS built locally with Android NDK r27c (no CI run), the same source as the copy built into libMP; also in `bin/`. With them in the mods folder libMP sees `com.monetloader.aml` and skips its built-in copy, so one MonetLoader runs.
+- Rebuild: `ANDROID_NDK_HOME=... tools/package_monetloader.sh 5.02.83`.
+
 ### MP 5.02.83 + AML Multiplayer 1.5.4 + VICE Loader 5.02.83
 - **Invite codes and links for every server:** each server (Internet, Featured, Co-op, LAN and your own) has an invite code `MP-...` and a link `mp://join/<code>`. A paper icon next to the Favorite star and next to "Server Description" copies it (the button shows "Copied"). In chat, `/invite <code>` joins that server and `/invite` alone copies the code of the server you are on. The neon list has the same paper icon next to the star, and SERVER LINK / COPY use the invite.
 - **AML Multiplayer 1.5.4:** the same invite code in the server pane (copy icon next to the star, an "Invite code ... Copy" row), "Join with invite code" / "Copy invite code" in the menu, and pasting an `MP-` code in search joins it.
