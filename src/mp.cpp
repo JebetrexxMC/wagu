@@ -169,6 +169,7 @@ static char                   s_szJobResolved[16] = "";      // that host resolv
 static QueuedJob              s_Queued;                      // waits for a background scan to finish
 static char                   s_szLostServerName[32] = "";
 static bool OnLostServer();   // defined below; true when a takeover search was scheduled
+static void AutoRejoinStart(const char* why); static bool AutoRejoinOnFail(); static void AutoRejoinDone(); static void AutoRejoinCancel(); static void AutoRejoinTick(uint64_t now);   // 5.02.84
 static int  s_nFeatWaitTries = 0;   // 3.53
 static bool DupFallBack();    // 3.23.5
 static void ProcessLan(uint64_t now);
@@ -2837,6 +2838,7 @@ public:
         s_bWorldSynced = false;
         s_nWorldNoticed = 0;   // 2.18.2: new connection -> each notice may show once again
         // teleport + logo + sound wait for the Connecting feed and all resources (FinishJoin)
+        AutoRejoinDone();   // 5.02.84: "Reconnected to the server successfully."
         if(s_bQuietRejoin) { s_bQuietRejoin = false; StopFeed(); if(JoinFlowActive()) JoinMarkConnected(); }   // 2.27: same server, another phone: stay where you are (4.10: and lift a join screen)
         else if(s_nFeedStep < 0 && s_nFeedRes < 0) { s_nFeedRes = 0; s_nFeedNext = MP_NowMs(); }
         s_nPrevLocalHealth = -1; s_bLocalDead = false; s_fPendingDamage = 0;
@@ -2844,6 +2846,7 @@ public:
     void OnRejected(uint8_t r) override
     {
         StopFeed(); s_bQuietRejoin = false;
+        if((r == REJECT_FULL || r == REJECT_VERSION) && AutoRejoinOnFail()) { ClearAllPlayers(); return; }   // 5.02.84: old slot still held - again in 4 s
         if(r == REJECT_SHUTDOWN)
         {
             if(!OnLostServer()) SysMsg(COL_YELLOW, "The server was closed by its host.");
@@ -2899,6 +2902,7 @@ public:
         if(s_szDirectRelay[0]) { Online::DirectFailed(s_szDirectRelay); s_szDirectRelay[0] = 0; }   // 3.11: next try uses the relay
         StopFeed(); JoinOverlayCancel(); s_bQuietRejoin = false;
         ClearAllPlayers();
+        if(AutoRejoinOnFail()) return;   // 5.02.84: auto reconnect - next try in 4 s
         if(DupFallBack()) return;   // 3.23.5
         SysMsg(COL_RED, "Could not connect to %s (no response).", s_szJobName[0] ? s_szJobName : "the server");   // 2.16: no IP
     }
@@ -2910,7 +2914,20 @@ public:
         // decide before the player list is cleared (takeover order = player id order)
         StopFeed(); JoinOverlayCancel();
         DcFeed("leave", "left the server (lost connection)");   // 5.02.80
-        if(!OnLostServer()) SysMsg(COL_RED, "Could not reconnect to the server.");
+        if(!OnLostServer())
+        {   // 5.02.84: an internet / custom server: join it again by itself (was "Could not reconnect" and nothing)
+            AutoRejoinStart("lost connection");
+            if(!AutoRejoinOnFail()) SysMsg(COL_RED, "Could not reconnect to the server.");
+        }
+        ClearAllPlayers();
+    }
+    void OnAutoRejoin() override   // 5.02.84: the link was stuck (re-attach did not help): leave + join, like by hand
+    {
+        LuaOnDisconnected();
+        if(s_szDirectRelay[0] && client.IsDirect()) Online::DirectFailed(s_szDirectRelay);
+        s_szDirectRelay[0] = 0;
+        StopFeed(); JoinOverlayCancel();
+        if(!OnLostServer()) AutoRejoinStart("connection stuck");   // a LAN / 24/7 server has its own rejoin (takeover)
         ClearAllPlayers();
     }
     void OnPlayerJoin(const PktPlayerJoin& j) override
@@ -4325,6 +4342,11 @@ static void NpcReceive(const PktNpc& m, bool mission)
     const bool takeSpawned = mission || (settings.syncNpcs && !s_bLocalMission && !s_bLocalCutscene && !s_bLocalSeparate);
     if(!fromMyHost && !takeSpawned) return;
     if(m.h.interior != (uint8_t)Game::GetAreaVisible()) return;
+    // 5.02.84: inside an interior both phones run the same interior scripts (shop keepers, bar / club people,
+    // gym trainers, the people in a safehouse...), so a mission copy of them stood next to my own one: two of
+    // everybody. In an interior a mission copy is only made when that person is not on my phone already, and an
+    // existing copy goes away as soon as my own twin shows up.
+    const bool interiorTwins = mission && m.h.interior != 0;
     Vec3 ownerCar = { 0, 0, 0 }; bool hasOwnerCar = players[m.h.id].car && Game::GetCarPos(players[m.h.id].car, ownerCar);
     int lp = Game::LocalPed(); Vec3 me; if(!Game::GetCharPos(lp, me)) return;
     uint64_t now = MP_NowMs();
@@ -4345,6 +4367,7 @@ static void NpcReceive(const PktNpc& m, bool mission)
         if(!c && !mission && NpcLooksLikePlayer(p, e.model)) continue;   // 3.02: a mission's people walk with the player (Sweet, Smoke ...)
         // 2.35: the same person already stands there on my phone (same game script on both phones): one, not two
         if(!c && sp && !mission && Game::HasLocalTwin(false, e.model, Vec3{ p[0], p[1], p[2] }, 4.0f, NpcNeverShare)) continue;
+        if(interiorTwins && Game::HasLocalTwin(false, e.model, Vec3{ p[0], p[1], p[2] }, 4.0f, NpcNeverShare)) { if(c) NpcDeletePed(*c); continue; }   // 5.02.84
         if(c && c->model != e.model) { NpcDeletePed(*c); fr = c; c = nullptr; }
         if(!c) { if(!fr) continue; c = fr; memset(c, 0, sizeof(*c)); c->used = true; c->owner = m.h.id; c->uid = e.uid; c->model = e.model; }
         c->spawned = sp;
@@ -4383,6 +4406,7 @@ static void NpcReceive(const PktNpc& m, bool mission)
             }
         }
         if(!c && NpcCarNearAvatarCar(p)) continue;   // 2.34
+        if(interiorTwins && Game::HasLocalTwin(true, e.model, Vec3{ p[0], p[1], p[2] }, 4.0f, NpcNeverShare)) { if(c) NpcDeleteCar(*c); continue; }   // 5.02.84
         if(!c && sp && !mission && Game::HasLocalTwin(true, e.model, Vec3{ p[0], p[1], p[2] }, 4.0f, NpcNeverShare)) continue;   // 2.35: same parked car here already: a player's car (their avatar drives it here), not an NPC
         if(c && c->model != e.model) { NpcDeleteCar(*c); fr = c; c = nullptr; }
         if(!c) { if(!fr) continue; c = fr; memset(c, 0, sizeof(*c)); c->used = true; c->owner = m.h.id; c->uid = e.uid; c->model = e.model; c->driverModel = e.driver; }
@@ -5207,6 +5231,7 @@ static void LeaveServer(const char* msg)
     ClearAllPlayers();
     myId = MP_INVALID_ID;
     s_bTakeoverPending = false;
+    AutoRejoinCancel();   // 5.02.84: you left yourself
     s_bConnectingDefault = false;
     StopFeed();
     if(s_bWorldSynced) s_bReleaseWeather = true;   // back to your own weather (done in Process, not from the menu)
@@ -5670,6 +5695,59 @@ static bool OnLostServer()
     return true;
 }
 
+static int FindExact(const std::vector<LanServer>& list, const char* name, int port);
+// 5.02.84: auto reconnect = rejoin. When the quick re-attach (new socket, same slot) does not bring the link back,
+// the client leaves for real and MP joins the same server again by itself - the same leave + join that always worked
+// by hand. Quiet: no "Connecting..." feed, you stay where you are. Up to 8 tries, 4 s apart; Disconnect cancels it.
+static bool     s_bAutoRejoin = false;
+static uint64_t s_nAutoRejoinAt = 0;
+static int      s_nAutoRejoinTry = 0;
+static char     s_szArHost[256] = "", s_szArName[64] = "";
+static int      s_nArPort = 0;
+static void AutoRejoinCancel() { s_bAutoRejoin = false; s_nAutoRejoinTry = 0; }
+static void AutoRejoinStart(const char* why)
+{
+    if(s_bAutoRejoin) return;   // already rejoining (a failed try lands here again)
+    MP_CopyStr(s_szArHost, s_szLastConnHost[0] ? s_szLastConnHost : client.GetHost(), sizeof(s_szArHost));
+    s_nArPort = s_nLastConnPort > 0 ? s_nLastConnPort : client.GetPort();
+    MP_CopyStr(s_szArName, client.GetServerName()[0] ? client.GetServerName() : s_szCurServer, sizeof(s_szArName));
+    if(!s_szArHost[0] || s_nArPort <= 0 || IsHosting() || !s_bHasNetwork) return;
+    s_bAutoRejoin = true; s_nAutoRejoinTry = 0; s_nAutoRejoinAt = MP_NowMs() + 1500;
+    s_bQuietRejoin = true;
+    SysMsg(COL_YELLOW, "Reconnecting to \"%s\" (%s - leaving and joining again)...", s_szArName[0] ? s_szArName : "the server", why);
+}
+static bool AutoRejoinOnFail()
+{
+    if(!s_bAutoRejoin) return false;
+    if(s_nAutoRejoinTry >= 8)
+    {
+        AutoRejoinCancel(); s_bQuietRejoin = false;
+        SysMsg(COL_RED, "Could not reconnect to \"%s\". Tap Join to try again.", s_szArName[0] ? s_szArName : "the server");
+        return true;   // said it here
+    }
+    s_nAutoRejoinAt = MP_NowMs() + 4000;
+    return true;
+}
+static void AutoRejoinDone()
+{
+    if(!s_bAutoRejoin) return;
+    AutoRejoinCancel();
+    SysMsg(COL_GREEN, "Reconnected to the server successfully.");
+}
+static void AutoRejoinTick(uint64_t now)
+{
+    if(!s_bAutoRejoin || now < s_nAutoRejoinAt) return;
+    if(client.GetState() != NET_DISCONNECTED) { s_nAutoRejoinAt = now + 1000; return; }   // a try is running
+    if(IsBusy()) { s_nAutoRejoinAt = now + 500; return; }
+    ++s_nAutoRejoinTry;
+    s_nAutoRejoinAt = now + 20000;   // DoConnect gave up before the client started: next try after this
+    s_bQuietRejoin = true;
+    std::vector<LanServer> snap = Online::Snapshot();   // relay addresses change: find the server by name + port first
+    int i = s_szArName[0] ? FindExact(snap, s_szArName, s_nArPort) : -1;
+    if(i >= 0) JoinFound(snap[i], true);
+    else DoConnect(s_szArHost, s_nArPort);
+}
+
 static bool IpLess(const char* a, const char* b)
 {
     in_addr x, y;
@@ -6059,7 +6137,7 @@ static void ProcessLan(uint64_t now)
         s_nNoNetChecks = has ? 0 : s_nNoNetChecks + 1;
         if(!has && s_nNoNetChecks < 3) has = true;
         if(!has && client.GetState() != NET_DISCONNECTED) { LeaveServer(nullptr); OfflineMsg(); }
-        if(!has) { s_bTakeoverPending = false; s_bQuietRejoin = false; }
+        if(!has) { s_bTakeoverPending = false; s_bQuietRejoin = false; AutoRejoinCancel(); }
         if(has && !s_bHasNetwork) SysMsg(COL_GREEN, "You are online again.");
         s_bHasNetwork = has;
     }
@@ -6081,6 +6159,7 @@ static void ProcessLan(uint64_t now)
     }
     if(!s_bHasNetwork || IsSearching()) return;
 
+    AutoRejoinTick(now);   // 5.02.84
     if(s_bTakeoverPending && now >= s_nTakeoverAt && client.GetState() == NET_DISCONNECTED && !IsHosting())
     {
         StartJob(JOB_TAKEOVER, true, s_szLostServerName, s_nLostPort);

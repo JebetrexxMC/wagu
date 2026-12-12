@@ -1608,16 +1608,7 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
             float y0 = d.y + pad;
             // 1: description, IP, favourite
             dl->AddText(ImVec2(c1, y0), hc, "Server Description");
-            {   // 5.02.83: paper icon next to the title = copy this server's invite code / link
-                const float tw = ImGui::CalcTextSize("Server Description").x, isz = lh * 1.05f;
-                const ImVec2 ia(c1 + tw + UI::S(10), y0 - UI::S(4)), ib(ia.x + isz + UI::S(8), y0 + lh + UI::S(4));
-                ImGui::SetCursorScreenPos(ia);
-                if(ImGui::InvisibleButton("##invdesc", ImVec2(ib.x - ia.x, ib.y - ia.y))) LCopyInvite(r, 1);
-                if(ImGui::IsItemActive()) dl->AddRectFilled(ia, ib, IM_COL32(255, 255, 255, 30), UI::S(4));
-                LPaperIcon(dl, ImVec2((ia.x + ib.x) * 0.5f, (ia.y + ib.y) * 0.5f), isz, tc);
-                const bool cp = s_nLCopiedWhat == 1 && MP_NowMs() - s_nLCopiedAt < 1800;
-                dl->AddText(ImVec2(ib.x + UI::S(8), y0), cp ? IM_COL32(110, 200, 90, 255) : hc, cp ? "Invite copied" : "Copy invite");
-            }
+            // 5.02.84: the "Copy invite" next to the title is gone - the Invite button under the description does the same
             // 5.02.35: the gamemode logos under the description are gone again (5.02.31 had them): the text gets its space back
             LWrapText(dl, ImVec2(c1, y0 + lh + UI::S(6)), c2 - c1 - pad, e.y - pad - lh * 2.0f - UI::S(28), tc, r.desc[0] ? r.desc : "No description.");
             {

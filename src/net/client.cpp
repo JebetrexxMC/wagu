@@ -447,7 +447,7 @@ void MPClient::Poll(INetEvents* ev)
                         else if(++m_nUnknownPongs >= 2 && now - m_nLastRebind > 1000)
                         {
                             SendJoin(MP_JOIN_REBIND); m_nLastRebind = now;
-                            if(m_nUnknownPongs >= 5) AutoReconnect(now, "the server does not know this address");
+                            if(m_nUnknownPongs >= 5 && m_nAutoReN < 2) AutoReconnect(now, "the server does not know this address");   // 5.02.84: then a real rejoin (Poll)
                         }
                     }
                 }
@@ -522,10 +522,19 @@ void MPClient::Poll(INetEvents* ev)
             if(quiet > 12000) AutoReconnect(now, "no packets from the server");
             else if(noPong) AutoReconnect(now, "no pong from the server");
         }
-        if(quiet < 3000 && m_nAutoReN) m_nAutoReN = 0;   // 5.02.80: it came back
+        // 5.02.80: it came back. 5.02.84: only when the server knows us again - pongs alone (they are answered from any
+        // address) kept resetting this, so a stuck link re-attached forever and never rejoined (ping "-" in the list)
+        if(quiet < 3000 && m_nAutoReN && m_nUnknownPongs == 0 && m_nLastPong && now - m_nLastPong < 3000) m_nAutoReN = 0;
+        // 5.02.84: auto reconnect = rejoin. Two re-attaches on a fresh socket did not help: leave for real and join
+        // again (the same thing a player does by hand: Disconnect, then Join - which always fixed it)
+        if(m_nServerBuild >= 33900 && m_nAutoReN >= 2 && now - m_nLastAutoRe > 8000)
+        {
+            const bool noPong2 = m_nLastPong && now - m_nLastPong > 12000;
+            if(quiet > 12000 || noPong2 || m_nUnknownPongs >= 5) { m_bReconnecting = false; m_nAutoReN = 0; Disconnect(true); ev->OnAutoRejoin(); return; }
+        }
         // 5.02.80: re-attaching to a server that forgot us (restart, other region host) never ends; after 6 tries and
         // 70 s of silence the client leaves and the normal rejoin / takeover (OnLostServer) runs instead
-        if(m_nAutoReN >= 6 && quiet > AUTORE_GIVEUP_MS) { m_bReconnecting = false; Disconnect(false); ev->OnLostConnection(); return; }
+        if(m_nAutoReN >= 6 && quiet > AUTORE_GIVEUP_MS) { m_bReconnecting = false; m_nAutoReN = 0; Disconnect(false); ev->OnAutoRejoin(); return; }
         // 4.13.22: no "Lost connection (Timeout)" any more: keep the session and keep trying (the server keeps
         // the slot, the gamemode and the world for MP_RECONNECT_GRACE_MS too); give up only after that
         if(quiet > MP_TIMEOUT_MS && m_nServerBuild >= 33900 && quiet <= MP_RECONNECT_GRACE_MS)

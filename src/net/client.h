@@ -16,6 +16,9 @@ public:
     virtual void OnRejected(uint8_t reason) = 0;
     virtual void OnConnectFailed() = 0;
     virtual void OnLostConnection() = 0;
+    // 5.02.84: the quick re-attach did not bring the link back: the client left (PKT_LEAVE sent) and the game
+    // joins the same server again by itself, exactly like a manual leave + join
+    virtual void OnAutoRejoin() { OnLostConnection(); }
     virtual void OnPlayerJoin(const PktPlayerJoin& p) = 0;
     virtual void OnPlayerLeave(const PktPlayerLeave& p) = 0;
     virtual void OnSync(const PktSync& p, const SyncExt* ext) = 0;   // ext: 2.13+ sender, else null

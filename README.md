@@ -838,6 +838,13 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### MP 5.02.84: interior NPC, invite button and auto reconnect fixes
+
+- Mission sync no longer duplicates NPCs and cars inside interiors. When the game already spawned its own copy nearby, the synced copy is skipped or removed.
+- Removed the "Copy invite" icon next to Server Description. The Invite button below the description is still there.
+- Auto reconnect now does a real leave and rejoin, the same as leaving and joining by hand. Before, server pongs kept resetting the retry counter, so the link stayed stuck and the player list showed "-" for ping. After repeated failures the client disconnects, waits, then rejoins the same server (up to 8 tries, 4 s apart) and shows "Reconnected to the server successfully." when it works.
+- Not tested on a device yet.
+
 ### MP 5.02.83: separate MonetLoader package
 - **MP-5.02.83-MonetLoader.zip** (release v5.02.83): `libMP32.so` / `libMP64.so` unchanged (the same release files, byte for byte), plus `libMonetLoader32.so` / `libMonetLoader64.so` and the whole `moonloader/` folder. Nothing in the mod changed.
 - `libMonetLoader32.so` / `libMonetLoader64.so` are MonetLoaderOSS built locally with Android NDK r27c (no CI run), the same source as the copy built into libMP; also in `bin/`. With them in the mods folder libMP sees `com.monetloader.aml` and skips its built-in copy, so one MonetLoader runs.
