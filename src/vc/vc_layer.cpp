@@ -325,6 +325,7 @@ struct Settings
     float textScale = 1.0f;
     int  blips = 1;
     int  nameTags = 1;     // 4.13.37
+    char uid[MP_UID_LEN + 1] = "";   // 5.02.94: this phone's id (DeviceId=), so the server keeps our seat when the path changes
 } cfg;
 static char s_szIni[600] = "";
 
@@ -384,8 +385,10 @@ static void LoadSettings()
         else if(!strcasecmp(k, "TextScale")) cfg.textScale = atof(v) > 0.2f && atof(v) < 5.0f ? (float)atof(v) : 1.0f;
         else if(!strcasecmp(k, "Blips")) cfg.blips = atoi(v);
         else if(!strcasecmp(k, "NameTags")) cfg.nameTags = atoi(v);
+        else if(!strcasecmp(k, "DeviceId") && strlen(v) == MP_UID_LEN) MP_CopyStr(cfg.uid, v, sizeof(cfg.uid));
     }
     fclose(f);
+
     logger->Info(MP_LN ": vc.ini host '%s' port %d name '%s'", cfg.host, cfg.port, cfg.name);
 }
 static void SaveSettings()   // 4.13.37: the MP menu changes host / name / markers / tags
@@ -394,9 +397,21 @@ static void SaveSettings()   // 4.13.37: the MP menu changes host / name / marke
     FILE* f = fopen(s_szIni, "w");
     if(!f) return;
     fprintf(f, "; MP for " MP_GNAME_FULL " (4.13.37). Only " MP_GNAME " servers (mp_server --game " MP_GARG ") take a " MP_GNAME " phone.\n[VC]\n"
-               "Host=%s\nPort=%d\nName=%s\nPassword=%s\nRemoteSkin=%d\nTextScale=%.2f\nBlips=%d\nNameTags=%d\n",
-            cfg.host, cfg.port, cfg.name, cfg.password, cfg.remoteSkin, cfg.textScale, cfg.blips, cfg.nameTags);
+               "Host=%s\nPort=%d\nName=%s\nPassword=%s\nRemoteSkin=%d\nTextScale=%.2f\nBlips=%d\nNameTags=%d\nDeviceId=%s\n",
+            cfg.host, cfg.port, cfg.name, cfg.password, cfg.remoteSkin, cfg.textScale, cfg.blips, cfg.nameTags, cfg.uid);
     fclose(f);
+}
+static void EnsureUid()
+{
+    if(strlen(cfg.uid) != MP_UID_LEN)
+    {   // 5.02.94: first start -> make this phone's id (the San Andreas side has done this since 2.25). Without it the
+        // server could not tell a re-join after a pause / screenshot / network switch from a new player: it made a
+        // second player, and a few quick tries hit the "connection flood" check -> "Join refused: refused"
+        srand((unsigned)(time(nullptr) ^ (uintptr_t)&cfg ^ (uintptr_t)MP_NowMs()));
+        for(int i = 0; i < MP_UID_LEN; ++i) cfg.uid[i] = "0123456789abcdef"[rand() & 15];
+        cfg.uid[MP_UID_LEN] = 0;
+        SaveSettings();
+    }
 }
 
 // ---- state --------------------------------------------------------------------------------------------------------
@@ -711,7 +726,10 @@ public:
         const char* why = reason == REJECT_WRONG_GAME ? "this server is a GTA San Andreas server" :
                           reason == REJECT_PASSWORD ? "wrong password (vc.ini Password=)" :
                           reason == REJECT_FULL ? "the server is full" :
-                          reason == REJECT_OUTDATED ? "update MP" : "refused";
+                          reason == REJECT_OUTDATED ? "update MP" :
+                          reason == REJECT_BANNED ? "you are banned from this server" :
+                          reason == REJECT_KICKED ? "too many joins in a short time - wait 30 s" :
+                          reason == REJECT_NAME_RESERVED ? "this name is reserved - pick another name" : "refused";
         Chat(0xFF6060FF, "Join refused: %s", why);
         DropAll(); s_nNextJoin = MP_NowMs() + 30000;
     }
@@ -1623,7 +1641,8 @@ static void SendChatText(const char* text)
     c.type = PKT_CHAT; c.id = (uint8_t)s_nMyId;
     MP_CopyStr(c.text, text, MP_CHAT_LEN);
     s_Client.Send(&c, sizeof(c));
-    if(text[0] != '/') ChatPlayer(cfg.name, s_nMyColor, text);   // the server sends chat to the others only
+    // 5.02.94: no local copy any more - the server sends every chat line to everybody, the sender too (OnChat),
+    // so "hi" showed twice ("hi" + "hi")
 }
 static void Ask(int what, const char* title, const char* init, int maxLen, bool numeric)
 {
@@ -2043,7 +2062,7 @@ static void G3Join(uint64_t now)
     else s_Client.SetDirect(0, 0);
     if(!s_bJoinTried) Chat(0xFFFFFFFF, "MP " MP_GNAME ": joining %s as %s", label, cfg.name);
     s_bJoinTried = true;
-    s_Client.SetGame(MP_GAME_ID);
+    s_Client.SetGame(MP_GAME_ID); EnsureUid(); s_Client.SetUid(cfg.uid);
     s_Client.SetJoinPassword(cfg.password);
     s_Client.Connect(host, (uint16_t)port, cfg.name, 0, 0, via);
     s_nNextJoin = now + 20000;
@@ -2068,7 +2087,7 @@ static void Process()
     {
         if(!s_bJoinTried) Chat(0xFFFFFFFF, "MP " MP_GNAME ": joining %s:%d as %s", cfg.host, cfg.port, cfg.name);
         s_bJoinTried = true;
-        s_Client.SetGame(MP_GAME_ID);
+        s_Client.SetGame(MP_GAME_ID); EnsureUid(); s_Client.SetUid(cfg.uid);
         s_Client.SetJoinPassword(cfg.password);
         s_Client.Connect(cfg.host, (uint16_t)cfg.port, cfg.name, 0);
         s_nNextJoin = now + 20000;

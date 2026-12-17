@@ -129,8 +129,8 @@ Every 5 minutes the [NetWire 24/7 workflow](https://github.com/JebetrexxMC/wagu/
 |---|---|---|
 | [**MP 3.40.2 client**](https://github.com/JebetrexxMC/wagu/releases/latest) | The mod for your phone (libMP32.so + libMP64.so, MP folder, voice APK) | ~19 MB |
 | [**MP full**](https://github.com/JebetrexxMC/wagu/releases/latest) | Client + 24/7 server + HiveMQ kit | ~21 MB |
-| [**GTA III AML**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.6) | Official GTA III 1.8 with AML and libMP32.so inside (`GTA3.1.8.AML1.3.6.apk`, or `.Full.apk` with the game data) | ~52 MB / ~1.3 GB |
-| [**MP full package**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.6) | `MP-5.02.93-full.zip`: libs, the MP folder (broker.txt / broker2.txt / broker3.txt, all titles), VICE Loader, Moquil, MP Voice, MP Textdraw Editor, install.txt | ~333 MB |
+| [**GTA III AML**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.7) | Official GTA III 1.8 with AML and libMP32.so inside (`GTA3.1.8.AML1.3.7.apk`, or `.Full.apk` with the game data) | ~52 MB / ~1.3 GB |
+| [**MP full package**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.7) | `MP-5.02.94-full.zip`: libs, the MP folder (broker.txt / broker2.txt / broker3.txt, all titles), VICE Loader, Moquil, MP Voice, MP Textdraw Editor, install.txt | ~333 MB |
 | [All versions / changelogs](https://mpsamp-open.github.io/#versions) | Every release with its changelog on the website | |
 
 **Package: HiveMQ + OpenJDK Java 21 + Android NDK r30 linux + more** (release [`Assets-1-2-3`](https://github.com/JebetrexxMC/wagu/releases/tag/Assets-1-2-3), about 1.8 GB in total)
@@ -817,9 +817,9 @@ The same `libMP32.so` also runs in the official GTA III 1.8 for Android (`com.ro
 `libR1.so`) with AML (5.02.86+). A GTA III phone only joins GTA III servers; San Andreas and Vice City
 phones never see them.
 
-- **Install**: install `GTA3.1.8.AML1.3.6.apk` (downloads the game data on first start) or
-  `GTA3.1.8.AML1.3.6.Full.apk` (data inside) from the
-  [gta3-aml release](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.6). AML and `libMP32.so`
+- **Install**: install `GTA3.1.8.AML1.3.7.apk` (downloads the game data on first start) or
+  `GTA3.1.8.AML1.3.7.Full.apk` (data inside) from the
+  [gta3-aml release](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.7). AML and `libMP32.so`
   are already inside. Your own mods go in `Android/data/com.rockstar.gta3/mods/`
   (see [gta3aml/official/mods/README.txt](gta3aml/official/mods/README.txt)). Optional: copy the MP folder
   to `Android/data/com.rockstar.gta3/files/TYFMC/MP/`.
@@ -894,6 +894,11 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 - Test: `test/sampgate_test.cpp` (against a real omp-server 1.6.7), Docker: [docker/README.md](docker/README.md).
 
 ## Changelog
+
+### GTA III AML 1.3.7 + MP 5.02.94: no more "Join refused" or disconnect after a screenshot, no double chat
+- GTA III (and Vice City) now send this phone's id to the server, like San Andreas does since 2.25 (`DeviceId=` in `vc.ini`, made on the first start). GTA III joins the 24/7 server over the internet relay, whose path changes after a pause (a screenshot, the notification shade, a call) or a network switch. Without the id the server could not tell it was the same player: it made a new player, the old one stayed as "reconnecting", and a few quick tries hit the anti-cheat "connection flood" check, so the game said "Join refused: refused". Now the server gives the phone back its own seat (same id, same player, no leave / join).
+- "Join refused" now says why: too many joins in a short time (wait 30 s), banned, reserved name, full, wrong password, update MP.
+- Chat: your own line showed twice ("hi" and "hi"). The game wrote it right away and the server sent it back as well; now only the server's copy is shown, once.
 
 ### GTA III AML 1.3.6 + MP 5.02.93: GTA III server list fixed, no auto-join, online / offline, website lists every 24/7 server
 - Fixed the empty GTA III server list ("servers seen: 13" but no server): the lobby sent the GTA III tag as `iii|` and the game only accepted `iii` or `iii,`, so it threw away the 24/7 **MP LAN Server - GTA III** (it was online all the time, 1/100). Now it shows in the **Internet** tab.
