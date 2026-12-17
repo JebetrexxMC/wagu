@@ -27,6 +27,11 @@
 #include "net/protocol.h"
 #include "net/server.h"   // MP_NowMs
 #ifndef MP_VOICE_HOSTTEST
+#ifndef MP_VOICE_HOSTTEST
+#include "ui/live_activity.h"   // 5.02.87: the activity on screen (GTA III AML: not the finished setup screen)
+#else
+#define MP_LiveActivity(e) aml->GetCurrentActivity()
+#endif
 #include "game/jvmthread.h"   // 5.02.65: helper / picker threads run attached to the JVM (binder abort)
 #define MP_JVM_SCOPE(n) MPJvm::ThreadScope jvm_(n)
 #else
@@ -432,7 +437,7 @@ int  Voice::OpenHelperResult() { return s_nOpenResult.load(); }
 static void OpenHelperOnUi(void*)
 {
     JNIEnv* e = Env();
-    jobject act = aml->GetCurrentActivity();
+    jobject act = MP_LiveActivity(e);
     if(!act) act = aml->GetAppContextObject();
     if(!e || !act) { s_nOpenResult = 2; return; }
     jclass ic = e->FindClass("android/content/Intent");
@@ -467,7 +472,7 @@ int Voice::OpenUrlResult() { return s_nUrlResult.load(); }
 static bool OpenUrlTry(const char* url)
 {
     JNIEnv* e = Env();
-    jobject act = aml->GetCurrentActivity();
+    jobject act = MP_LiveActivity(e);
     if(!act) act = aml->GetAppContextObject();
     if(!e || !act) return false;
     jclass uc = e->FindClass("android/net/Uri");
@@ -574,7 +579,7 @@ static bool ClearEx(JNIEnv* e) { if(e->ExceptionCheck()) { e->ExceptionClear(); 
 int Voice::MicPermission()
 {
     JNIEnv* e = Env();
-    jobject ctx = aml->GetCurrentActivity();
+    jobject ctx = MP_LiveActivity(e);
     if(!ctx) ctx = aml->GetAppContextObject();
     if(!e || !ctx) return PERM_UNKNOWN;
     jstring perm = e->NewStringUTF("android.permission.RECORD_AUDIO");
@@ -635,7 +640,7 @@ int Voice::MicPermission()
 static void RequestOnUi(void*)
 {
     JNIEnv* e = Env();
-    jobject act = aml->GetCurrentActivity();
+    jobject act = MP_LiveActivity(e);
     if(!e || !act) return;
     jclass ac = e->GetObjectClass(act);
     jmethodID rq = e->GetMethodID(ac, "requestPermissions", "([Ljava/lang/String;I)V");
@@ -685,7 +690,7 @@ static int s_nPickMode = 0;   // 4.07: 0 = preview picture (512x256 JPEG), 1 = t
 static void PickOpenOnUi(void*)
 {
     JNIEnv* e = Env();
-    jobject act = aml->GetCurrentActivity();
+    jobject act = MP_LiveActivity(e);
     if(!act) act = aml->GetAppContextObject();
     if(!e || !act) { s_nPickState = 3; return; }
     jclass ic = e->FindClass("android/content/Intent");

@@ -42,6 +42,9 @@ extern RwRaster* g_FontRaster;   // imgui_impl_renderware.cpp
 
 namespace VC
 {
+#ifdef MP_G3
+#include "../gta3/g3_rw.inc"   // 5.02.87: ImGui through GTA III's own RwOpenGLVertex (36 bytes) - see the notes there
+#endif
 static bool     s_bGuiTried = false;
 static std::atomic<bool> s_bGuiReady{false};   // read by the touch thread
 static uint64_t s_nGuiLast = 0;
@@ -740,6 +743,9 @@ static bool GuiInit(float sw, float sh)
         if(!aml->GetSym(s_hGame, n)) { logger->Error(MP_LN ": %s not found - the MP menu stays in the chat", n); return false; }
     if(!pGameHandle) pGameHandle = s_hGame;   // San Andreas is not loaded here: the RW pointers come from libGTAVC.so
     InitRenderWareFunctions();
+#ifdef MP_G3
+    if(!G3RwInit()) return false;
+#endif
     nearScreenZ   = (float*)aml->GetSym(s_hGame, "_ZN9CSprite2d11NearScreenZE");
     recipNearClip = (float*)aml->GetSym(s_hGame, "_ZN9CSprite2d13RecipNearClipE");
     if(!nearScreenZ)
@@ -771,7 +777,11 @@ static bool GuiInit(float sw, float sh)
         else  io.Fonts->AddFontFromMemoryTTF((void*)arialData, (int)sizeof(arialData), UI::S(34.0f), &fc, io.Fonts->GetGlyphRangesCyrillic());
     }
     FloatMenu::ApplyStyle();
+#ifdef MP_G3
+    if(!G3RwFontTexture())
+#else
     if(!VcFontTexture() && !ImGui_ImplRenderWare_CreateDeviceObjects())
+#endif
     {
         logger->Error(MP_LN ": the ImGui font texture failed - the MP menu stays in the chat");
         ImGui::DestroyContext(); return false;
@@ -785,7 +795,13 @@ static bool GuiInit(float sw, float sh)
     FloatMenu::SetPage(FloatMenu::PAGE_HELP, PageHelp);
     FloatMenu::SetPage(FloatMenu::PAGE_MONET, PageMonet);
     FloatMenu::SetServerPageRenderer(RenderVcLauncher);
+#ifdef MP_G3
+    s_bTouchHooked = s_bG3TouchHooked;   // g3_ui.inc's AND_TouchEvent hook hands the touches to GuiTouch()
+    FloatMenu::SetPage(FloatMenu::PAGE_MONET, G3PageMonet);
+    G3LoadBarPos();
+#else
     if(aml->GetSym(s_hGame, "_Z14AND_TouchEventiiii")) { HOOKSYM(VC_AND_TouchEvent, s_hGame, "_Z14AND_TouchEventiiii"); s_bTouchHooked = true; }
+#endif
     logger->Info(MP_LN ": San Andreas MP interface ready (%.0fx%.0f, scissor %s, touch %s)", sw, sh, SetScissorRect ? "yes" : "no", s_bTouchHooked ? "hook" : "polled");
     s_bGuiReady.store(true);
     return true;
@@ -793,12 +809,20 @@ static bool GuiInit(float sw, float sh)
 
 // 4.13.56: the ImGui overlay never showed on Vice City phones (4.13.54 / 4.13.55), so it's off and Vice City uses the
 // CFont text buttons + text menus again ([ Chat ] [ Players ] [ MP ] [ Class ]). Set to true to try ImGui again.
+#ifdef MP_G3
+static constexpr bool kVcImGui = true;    // 5.02.87: GTA III draws ImGui through g3_rw.inc (the right vertex layout)
+static bool G3NativeForced();             // g3_ui.inc: files/TYFMC/MP/g3_native_ui = the native bar only
+#else
 static constexpr bool kVcImGui = false;
+#endif
 
 // one ImGui frame, from CHud::Draw. false = no ImGui (the CFont buttons are drawn instead)
 static bool GuiFrame(float sw, float sh, bool online)
 {
     if(!kVcImGui) { s_bGuiOk = false; return false; }
+#ifdef MP_G3
+    if(G3NativeForced()) { s_bGuiOk = false; return false; }
+#endif
     if(!s_bGuiTried) s_bGuiOk = GuiInit(sw, sh);
     if(!s_bGuiOk) return false;
     ImGuiIO& io = ImGui::GetIO();
@@ -810,17 +834,27 @@ static bool GuiFrame(float sw, float sh, bool online)
     FloatMenu::SetGameRunning();
     PollTouchFallback();
     DrainTouches();
+#ifndef MP_G3
     ImGui_ImplRenderWare_NewFrame();
+#endif
     if(!io.Fonts->TexID) { logger->Error(MP_LN ": no ImGui font texture - back to the chat menu"); s_bGuiOk = false; s_bGuiReady.store(false); return false; }
     if(s_bScoreboard) { s_bScoreboard = false; FloatMenu::OpenPage(FloatMenu::PAGE_PLAYERS); }   // old toggles -> the Player list
     if(s_bGuiMenu) { s_bGuiMenu = false; FloatMenu::OpenPage(FloatMenu::PAGE_SERVER); }          // [MP] -> the launcher
+#ifdef MP_G3
+    if(FontDrawFonts) FontDrawFonts();   // the HUD's CFont text first, so ImGui is on top of it
+#endif
     ImGui::NewFrame();
     FloatMenu::Render();
     VoicePanel(sw, sh);
     if(online) { GuiClass(sw, sh); GuiDialog(sw, sh); }
     ImGui::Render();
     ImDrawData* dd = ImGui::GetDrawData();
+#ifdef MP_G3
+    G3RwRenderDrawData(dd);
+    G3SaveBarPos();
+#else
     ImGui_ImplRenderWare_RenderDrawData(dd);
+#endif
     static int s_nLogged = 0;
     if(s_nLogged < 3 && dd) { ++s_nLogged; logger->Info(MP_LN ": ImGui frame %d: %d lists, %d vertices, display %.0fx%.0f, near z %.3f", s_nLogged, dd->CmdListsCount, dd->TotalVtxCount, sw, sh, nearScreenZ ? *nearScreenZ : -1.f); }
     PublishHits();

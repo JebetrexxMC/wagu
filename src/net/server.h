@@ -152,7 +152,8 @@ public:
     // "Broker" in them (id MP_BOT_ID): 1/100, 1/20, 1/64 with nobody else, on the VPS or a phone copy
     // 5.00.04: + the 24/7 VICE City LAN server (Vice City, port 7777): 1/100 with nobody else, 2/100 with one VICE Loader player
     bool IsVcLanServer() const;
-    bool HasBot() const { return IsDefaultServer() || IsBcwServer() || IsMw3Server() || IsRpServer() || IsDayzServer() || IsLgServer() || IsVcLanServer(); }
+    bool IsG3LanServer() const;   // 5.02.87
+    bool HasBot() const { return IsDefaultServer() || IsBcwServer() || IsMw3Server() || IsRpServer() || IsDayzServer() || IsLgServer() || IsVcLanServer() || IsG3LanServer(); }
 #ifdef MP_AUTH_OFF_FOR_TESTS   // 3.40.1: unit tests only (they have no login bot)
     bool AuthOn() const { return false; }
 #else

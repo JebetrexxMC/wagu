@@ -488,6 +488,9 @@ bool MPServer::IsDefaultServer() const { return !strcasecmp(m_szName, MP_DEFAULT
 // 5.00.04: the VICE City LAN server (mp_server 7777 "VICE City LAN server" --game vc --persistent, or the phone copy
 // from VICE Loader) is a featured 24/7 server like MP LAN Server: the bot "Broker" keeps it online and counts as 1
 bool MPServer::IsVcLanServer() const { return m_nGame.load() == MP_GAME_VC && m_bPersistent && !strcasecmp(m_szName, "VICE City LAN server"); }
+// 5.02.87: the GTA III 24/7 server (mp_server 7779 "MP LAN Server - GTA III" --game iii --persistent): the same Broker bot (1/100).
+// Only GTA III phones list it (the "iii" tag); SA and VC phones never see it.
+bool MPServer::IsG3LanServer() const { return m_nGame.load() == MP_GAME_III && m_bPersistent && (!strcasecmp(m_szName, MP_G3_LAN_NAME) || !strcasecmp(m_szName, "Liberty City LAN server")); }
 
 void MPServer::SetPermsLocked(uint8_t perms)
 {

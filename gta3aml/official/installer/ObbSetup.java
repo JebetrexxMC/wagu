@@ -13,10 +13,13 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 
-/** First run: copies the OBB bundled in the APK to Android/obb/com.rockstar.gta3/, then starts the game.
- *  Every start: installs the mods bundled at assets/gta3aml/mods/ into Android/data/com.rockstar.gta3/mods/
- *  (AML's mods folder) if they are missing. A mod the user turned off (name.so.off) or deleted on purpose
- *  (each bundled mod is installed only once, see mods/.gta3aml_installed) is left alone. */
+/** The launcher of both GTA III AML APKs (1.3).
+ *  Full APK, first run: copies the OBB bundled in the APK to Android/obb/com.rockstar.gta3/, then starts the game.
+ *  Small APK (no OBB inside): starts the game right away (the OBB is copied by hand, see the README).
+ *  Every start: installs the mods bundled at assets/gta3aml/mods/ (libGTA3Starter.so, libMP32.so) into
+ *  Android/data/com.rockstar.gta3/mods/ (AML's mods folder). A mod the user turned off (name.so.off) is left alone.
+ *  A mod deleted on purpose stays deleted until the APK brings a different build of it (mods/.gta3aml_installed
+ *  keeps name + size); a new build replaces the old file (so an update of the APK updates MP too). */
 public class ObbSetup extends Activity {
     static final String NAME = "main.5.com.rockstar.gta3.obb";
     static final long SIZE = 1304295404L;
@@ -31,6 +34,7 @@ public class ObbSetup extends Activity {
         File dir = getObbDir();
         final File obb = new File(dir, NAME);
         if (obb.isFile() && obb.length() == SIZE) { startGame(); return; }
+        if (!hasBundledObb()) { startGame(); return; }   // 1.3: the small APK
 
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -87,6 +91,18 @@ public class ObbSetup extends Activity {
         runOnUiThread(new Runnable() { public void run() { startGame(); } });
     }
 
+    boolean hasBundledObb() {
+        try { String[] l = getAssets().list("gta3aml"); if (l != null) for (String n : l) if (NAME.equals(n)) return true; } catch (Exception ignored) { }
+        return false;
+    }
+
+    static long assetSize(android.content.res.AssetManager am, String path) {
+        try (android.content.res.AssetFileDescriptor fd = am.openFd(path)) { long n = fd.getLength(); if (n >= 0) return n; }   // stored (not compressed) in the APK
+        catch (Exception ignored) { }
+        try (InputStream in = am.open(path)) { long n = 0; byte[] b = new byte[1 << 16]; int r; while ((r = in.read(b)) > 0) n += r; return n; }
+        catch (Exception e) { return -1; }
+    }
+
     void installMods() {
         try {
             String[] list = getAssets().list("gta3aml/mods");
@@ -98,18 +114,27 @@ public class ObbSetup extends Activity {
             File done = new File(mods, ".gta3aml_installed");
             String had = "";
             if (done.isFile()) { byte[] d = new byte[(int) done.length()]; java.io.FileInputStream f = new java.io.FileInputStream(done); f.read(d); f.close(); had = new String(d, "UTF-8"); }
-            StringBuilder now = new StringBuilder(had);
+            StringBuilder now = new StringBuilder();
+            for (String line : had.split("\n")) { String n = line.contains(":") ? line.substring(0, line.indexOf(':')) : line;
+                boolean bundled = false; for (String b : list) if (b.equals(n)) bundled = true;
+                if (!line.isEmpty() && !bundled) now.append(line).append('\n'); }   // other names: kept as they were
             for (String name : list) {
                 if (!name.endsWith(".so")) continue;
                 File dst = new File(mods, name);
-                boolean installedBefore = ("\n" + had).contains("\n" + name + "\n");
-                if (dst.exists() || new File(mods, name + ".off").exists() || installedBefore) continue;  // keep the user's choice
+                long size = assetSize(getAssets(), "gta3aml/mods/" + name);
+                String tag = name + ":" + size;
+                boolean sameBefore = ("\n" + had).contains("\n" + tag + "\n");
+                boolean off = new File(mods, name + ".off").exists();
+                if (off || sameBefore || (dst.exists() && dst.length() == size)) {
+                    now.append(tag).append('\n'); continue;   // the user's choice / already this build
+                }
                 File tmp = new File(mods, name + ".part");
                 try (InputStream in = getAssets().open("gta3aml/mods/" + name); FileOutputStream out = new FileOutputStream(tmp)) {
                     byte[] buf = new byte[1 << 16]; int n;
                     while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
                 }
-                if (tmp.renameTo(dst)) now.append(name).append('\n'); else tmp.delete();
+                if (dst.exists()) dst.delete();
+                if (tmp.renameTo(dst)) now.append(tag).append('\n'); else tmp.delete();
             }
             FileOutputStream o = new FileOutputStream(done); o.write(now.toString().getBytes("UTF-8")); o.close();
         } catch (Exception ignored) { }

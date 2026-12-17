@@ -2310,7 +2310,10 @@ static void Draw()
         Text(sh * 0.03f, sh * 0.27f, t, s_nMyTeam < VCMP_MAX_TEAMS ? RgbaToAbgr(g_VcmpTeamColor[s_nMyTeam]) : 0xFFFFFFFF);
     }
 #ifdef MP_G3
-    G3DrawGame(sw, sh);         // 5.02.86: ... / Chat / Mic / ML + panels
+    // 5.02.87: the San Andreas ImGui interface (icon bar, drag, launcher, pages) through g3_rw.inc; the native icon
+    // bar (g3_ui.inc) only if ImGui can't start or files/TYFMC/MP/g3_native_ui exists
+    s_nG3GameFrameAt = MP_NowMs();
+    if(!GuiFrame(sw, sh, online)) G3DrawGame(sw, sh);
 #else
     GuiFrame(sw, sh, online);   // 4.13.54: ImGui on top of the game's HUD
 #endif

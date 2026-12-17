@@ -7,6 +7,12 @@ The official War Drum GTA III 1.8 APK (`com.rockstar.gta3`, versionCode 10, arme
 - `lib/armeabi-v7a/libAML.so` added (built from ThirtyFoxMCx00E1/AndroidModLoader, NDK r30).
 - Re-signed with our own key (the War Drum signature is removed). Nothing else changed.
 
+## 1.3
+- Both APKs carry `libGTA3Starter.so` and `libMP32.so` (MP 5.02.87) and install them into `Android/data/com.rockstar.gta3/mods/` at start (the setup screen is the launcher of both). A newer build in the APK replaces the old file; a mod you turned off stays off.
+- `RECORD_AUDIO` added (MP voice chat).
+- MP 5.02.87 in GTA III: floating icon bar (no text), ImGui windows, draggable bar, in the game and the main menu.
+- New signing key: uninstall 1.2 first. `repack.py` updates a built APK (manifest / resources from `apktool b`, `classes2.dex`, bundled mods).
+
 ## Fullscreen (1.2)
 1.1 ran letterboxed on 18:9 / 20:9 phones (black bar at the side) and the navigation bar could stay visible.
 1.2 fixes this:

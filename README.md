@@ -838,6 +838,17 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### GTA III AML 1.3 + MP 5.02.87: icon bar, ImGui in GTA III, chat and voice, 24/7 GTA III server
+- Gameplay shows the real floating icon bar like SA and VC: `⋮`, chat bubble, mic and the MonetLoader moon. Icons only, no text labels, black see-through pills; the active one turns white with a black icon. Drag any icon to move the bar; the place is kept (`files/TYFMC/MP/g3_bar.txt`).
+- ImGui now draws in GTA III. The cause was the vertex format: GTA III's `libR1.so` uses a 36-byte `RwOpenGLVertex`, not the 28-byte D3D9 one. New `src/gta3/g3_rw.inc` draws ImGui with the right layout, clipping and font texture. The launcher, Players, Help, dialogs and class pick are the same draggable ImGui windows as in SA. The ML icon opens MonetLoader status plus the AML mods (on / off switches).
+- Main menu: the `MODS` text button is gone. The same floating, draggable icon bar shows there too (`⋮` = MP menu, ML = mods).
+- Chat and voice chat fixed: the phone keyboard and the mic prompt used AML's first activity, which in these APKs is the finished setup screen. New `src/ui/live_activity.h` finds the activity on screen. Both APKs now declare `RECORD_AUDIO` (it was missing, so Android never allowed the mic).
+- Both APKs carry `libGTA3Starter.so` and `libMP32.so` (`assets/gta3aml/mods/`); the setup screen (now the launcher of both) installs them into `Android/data/com.rockstar.gta3/mods/` and updates them when a newer build comes with the APK. A mod you turned off stays off.
+- 24/7 GTA III server: `MP LAN Server - GTA III` (port 7779, 100 places) runs in the MP 24/7 workflow with the Broker bot (1/100), like SA and VC. Only GTA III phones list it.
+- Fallback: create `files/TYFMC/MP/g3_native_ui` to use the native icon bar without ImGui.
+- New signing key (the 1.2 key was not available): uninstall 1.2 first, and back up your saves if you want to keep them. The key is in the repo secrets `GTA3AML_KEYSTORE` / `GTA3AML_KEYPASS` for later builds. `gta3aml/official/repack.py` updates a built APK without the official one.
+- Version 5.02.87, build 50287. Not tested on a device yet.
+
 ### GTA III AML 1.2: fullscreen
 - No more side black bar on 18:9 / 19.5:9 / 20:9 phones: `android.max_aspect` and `maxAspectRatio` 3.0, `resizeableActivity`.
 - Draws under the camera cutout and hides the status and navigation bars (`installer/Immersive.java`), again after every swipe and focus change.

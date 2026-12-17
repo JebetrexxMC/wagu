@@ -3,6 +3,7 @@
 #include "filepick_dex.h"
 #include <mod/amlmod.h>
 #include <mod/logger.h>
+#include "live_activity.h"   // 5.02.87
 #include <jni.h>
 #include <mutex>
 #include <atomic>
@@ -97,7 +98,7 @@ namespace
     void OpenOnUi(void*)
     {
         JNIEnv* e = Env();
-        jobject act = aml->GetCurrentActivity();
+        jobject act = MP_LiveActivity(e);
         if(!e || !act) { s_LoadErr = "no activity"; s_nLocal = 6; return; }
         std::string dir, mimes; { std::lock_guard<std::mutex> l(s_Mx); dir = s_Dir; mimes = s_Mimes; }
         if(!LoadClass(e, act)) { if(s_LoadErr.empty()) s_LoadErr = "could not load the picker"; s_nLocal = 6; return; }
@@ -113,7 +114,7 @@ namespace
     void AskOnUi(void*)
     {
         JNIEnv* e = Env();
-        jobject act = aml->GetCurrentActivity();
+        jobject act = MP_LiveActivity(e);
         if(!e || !act) { s_LoadErr = "no activity"; s_nTLocal = 6; return; }
         if(!LoadClass(e, act)) { if(s_LoadErr.empty()) s_LoadErr = "could not load the keyboard helper"; s_nTLocal = 6; return; }
         std::string t, i; int mx; bool num, gif; { std::lock_guard<std::mutex> l(s_Mx); t = s_TTitle; i = s_TInit; mx = s_nTMax; num = s_bTNum; gif = s_bTGif; }
@@ -172,7 +173,7 @@ void FilePick::Reset()
 // 4.12.3: the phone's own keyboard (Settings > Keyboard)
 bool FilePick::AskText(const char* title, const char* init, int maxLen, bool numeric, bool gif)
 {
-    if(!aml->GetCurrentActivity()) { s_LoadErr = "no activity"; logger->Error("Phone keyboard: no activity"); return false; }
+    if(!MP_LiveActivity(Env())) { s_LoadErr = "no activity"; logger->Error("Phone keyboard: no activity"); return false; }
     { std::lock_guard<std::mutex> l(s_Mx); s_TTitle = title ? title : ""; s_TInit = init ? init : ""; s_nTMax = maxLen; s_bTNum = numeric; s_bTGif = gif; }
     if(s_Cls) { JNIEnv* e = Env(); if(e) { jfieldID f = Field(e, "tstate", "I"); if(f) e->SetStaticIntField(s_Cls, f, 1); } }
     s_nTLocal = 1;
