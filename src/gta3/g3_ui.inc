@@ -279,7 +279,8 @@ static void G3BuildRows()
                 const bool cur = cfg.host[0] == '@' ? !strcasecmp(cfg.host + 1, e.name) : (!cfg.host[0] && !strcasecmp(e.name, MP_G3_LAN_NAME));
                 s_G3Rows.push_back({ t, cur ? 0xFF80FF80u : 0xFF80C8FFu, G3A_LOBBY0 + i });
             }
-            if(lob.empty()) s_G3Rows.push_back({ Online::IsConnected() ? "Internet lobby: looking for GTA III servers..." : "Internet lobby: connecting...", 0xFFB0B0B0, G3A_NONE });
+            s_G3Rows.push_back({ G3NetLine(), G3NetUp() ? (Online::IsConnected() ? 0xFF60D060u : 0xFF40C0FFu) : 0xFF6060FFu, G3A_NONE });   // 5.02.93
+            if(lob.empty() && G3NetUp()) s_G3Rows.push_back({ Online::IsConnected() ? "Looking for GTA III servers..." : "Connecting to the internet lobby...", 0xFFB0B0B0, G3A_NONE });
         }
         const int n = ServerList::Count();
         for(int i = 0; i < n; ++i)
@@ -616,7 +617,7 @@ static void G3DrawJoinScreen(float sw, float sh)
     // stage
     const char* stage;
     int step;   // 0 connect, 1 lua, 2 done
-    if(!online) { stage = st == NET_CONNECTED ? "Joining the server..." : "Connecting to the server..."; step = 0; }
+    if(!online) { stage = !G3NetUp() ? "No internet - turn on Wi-Fi or mobile data" : (st == NET_CONNECTED ? "Joining the server..." : "Connecting to the server..."); step = 0; }
     else if(now < s_nG3JoinOkAt + 900) { stage = "Loading server data and Lua scripts..."; step = 1; }
     else { stage = "Connected successfully!"; step = 2; }
     const float u = s_fG3U;

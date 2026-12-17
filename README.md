@@ -129,8 +129,8 @@ Every 5 minutes the [NetWire 24/7 workflow](https://github.com/JebetrexxMC/wagu/
 |---|---|---|
 | [**MP 3.40.2 client**](https://github.com/JebetrexxMC/wagu/releases/latest) | The mod for your phone (libMP32.so + libMP64.so, MP folder, voice APK) | ~19 MB |
 | [**MP full**](https://github.com/JebetrexxMC/wagu/releases/latest) | Client + 24/7 server + HiveMQ kit | ~21 MB |
-| [**GTA III AML**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.5) | Official GTA III 1.8 with AML and libMP32.so inside (`GTA3.1.8.AML1.3.5.apk`, or `.Full.apk` with the game data) | ~52 MB / ~1.3 GB |
-| [**MP full package**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.5) | `MP-5.02.92-full.zip`: libs, the MP folder (broker.txt / broker2.txt / broker3.txt, all titles), VICE Loader, Moquil, MP Voice, MP Textdraw Editor, install.txt | ~333 MB |
+| [**GTA III AML**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.6) | Official GTA III 1.8 with AML and libMP32.so inside (`GTA3.1.8.AML1.3.6.apk`, or `.Full.apk` with the game data) | ~52 MB / ~1.3 GB |
+| [**MP full package**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.6) | `MP-5.02.93-full.zip`: libs, the MP folder (broker.txt / broker2.txt / broker3.txt, all titles), VICE Loader, Moquil, MP Voice, MP Textdraw Editor, install.txt | ~333 MB |
 | [All versions / changelogs](https://mpsamp-open.github.io/#versions) | Every release with its changelog on the website | |
 
 **Package: HiveMQ + OpenJDK Java 21 + Android NDK r30 linux + more** (release [`Assets-1-2-3`](https://github.com/JebetrexxMC/wagu/releases/tag/Assets-1-2-3), about 1.8 GB in total)
@@ -817,9 +817,9 @@ The same `libMP32.so` also runs in the official GTA III 1.8 for Android (`com.ro
 `libR1.so`) with AML (5.02.86+). A GTA III phone only joins GTA III servers; San Andreas and Vice City
 phones never see them.
 
-- **Install**: install `GTA3.1.8.AML1.3.5.apk` (downloads the game data on first start) or
-  `GTA3.1.8.AML1.3.5.Full.apk` (data inside) from the
-  [gta3-aml release](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.5). AML and `libMP32.so`
+- **Install**: install `GTA3.1.8.AML1.3.6.apk` (downloads the game data on first start) or
+  `GTA3.1.8.AML1.3.6.Full.apk` (data inside) from the
+  [gta3-aml release](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.6). AML and `libMP32.so`
   are already inside. Your own mods go in `Android/data/com.rockstar.gta3/mods/`
   (see [gta3aml/official/mods/README.txt](gta3aml/official/mods/README.txt)). Optional: copy the MP folder
   to `Android/data/com.rockstar.gta3/files/TYFMC/MP/`.
@@ -844,7 +844,12 @@ all the time with the **Broker** bot inside, so the list always shows at least *
   and [`server/run_24_7.sh`](server/run_24_7.sh)
   (`keep 7779 "MP LAN Server - GTA III" 100 --game iii --broker-file broker3.txt`).
 - **Where to find it**: the **Internet** tab of the GTA III MP launcher, first in the list with a **24/7**
-  tag. Tap it twice to join (black join screen with the loading animation, then the game).
+  tag, and the [website](https://mpsamp-open.github.io/#servers) server list (gold **GTA III 24/7** tag).
+  Tap it twice to join (black join screen with the loading animation, then the game). GTA III never joins
+  by itself: it only joins the server you pick.
+- **Online / offline**: the top of the Internet list says **Online**, **Online - connecting to the internet
+  lobby...** or **Offline - turn on Wi-Fi or mobile data**, and updates by itself when you turn Wi-Fi or
+  mobile data on or off.
 - **Defaults**: port `7779`, name `MP LAN Server - GTA III`, 100 players, tag `iii`.
 
 ## Broker files (one per game)
@@ -889,6 +894,12 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 - Test: `test/sampgate_test.cpp` (against a real omp-server 1.6.7), Docker: [docker/README.md](docker/README.md).
 
 ## Changelog
+
+### GTA III AML 1.3.6 + MP 5.02.93: GTA III server list fixed, no auto-join, online / offline, website lists every 24/7 server
+- Fixed the empty GTA III server list ("servers seen: 13" but no server): the lobby sent the GTA III tag as `iii|` and the game only accepted `iii` or `iii,`, so it threw away the 24/7 **MP LAN Server - GTA III** (it was online all the time, 1/100). Now it shows in the **Internet** tab.
+- GTA III no longer joins a server by itself when the game starts (that was the "Connecting to the server..." screen). It only joins the server you tap twice, or **CONNECT**. When a picked server is not found in 45 s it stops and says why, instead of "Connecting..." forever.
+- New online / offline line at the top of the Internet list and in the bottom bar: **Online**, **Online - connecting to the internet lobby...** or **Offline - turn on Wi-Fi or mobile data** (checked every 2 s, so it changes by itself when Wi-Fi or mobile data goes on or off). The join screen says "No internet - turn on Wi-Fi or mobile data" too. "servers seen" is now "GTA III servers: N (all games in the lobby: N)": the second number counts the SA / VC servers the game sees but does not show.
+- Website ([mpsamp-open.github.io/#servers](https://mpsamp-open.github.io/#servers)): it read only one regional broker, so it only listed the San Andreas **MP LAN Server**. It now always reads the public lobby too, so the featured 24/7 servers, the **VICE City LAN server** and the **MP LAN Server - GTA III** (gold **GTA III 24/7** tag) are listed as well.
 
 ### README: GTA III next to San Andreas and Vice City
 - The README now names GTA III everywhere SA and VC are named: the title, a gold GTA III badge, the intro, the prebuilt `libMP32.so` row (GTA III 1.8, 32-bit `libR1.so`), the downloads table (GTA III AML APKs and `MP-5.02.92-full.zip`), Install, Features and Private lobby.

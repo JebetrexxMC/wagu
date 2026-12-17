@@ -324,11 +324,13 @@ static void LServers(float W, float H)
             dl->AddText(ImVec2(a.x + cMode, ty), sel ? tc : MPKit::Dim(), e.dedicated ? "24/7" : "Internet");
             ImGui::PopID();
         }
-        if(lob.empty())
-        {   // 5.02.90: say where we look, so a screenshot tells why the list is empty
-            ImGui::TextDisabled(Online::IsConnected() ? "Internet lobby: looking for GTA III servers..." : "Internet lobby: connecting...");
-            ImGui::TextDisabled("Lobby: %s  |  servers seen: %d", Online::IsConnected() ? Online::BrokerName() : "-", s_nG3Seen);
+        {   // 5.02.93: online / offline line (Wi-Fi or mobile data, internet lobby)
+            const bool up = G3NetUp(), lob_ok = up && Online::IsConnected();
+            ImGui::TextColored(lob_ok ? ImVec4(0.37f, 0.83f, 0.37f, 1.f) : (up ? ImVec4(1.f, 0.8f, 0.3f, 1.f) : ImVec4(1.f, 0.4f, 0.4f, 1.f)),
+                "%s  |  GTA III servers: %d  (all games in the lobby: %d)", G3NetLine(), (int)lob.size(), up ? s_nG3Seen : 0);
         }
+        if(lob.empty() && G3NetUp())
+            ImGui::TextDisabled(Online::IsConnected() ? "Looking for GTA III servers..." : "Connecting to the internet lobby...");
     }
 #endif
     const int n = ServerList::Count();
@@ -523,7 +525,11 @@ static void RenderVcLauncher(void* openPtr)
         char st[200];
         if(Online()) snprintf(st, sizeof(st), "Connected to %s:%d", cfg.host, cfg.port);
         else if(cfg.host[0] && !s_bManualOff) snprintf(st, sizeof(st), "Joining %s:%d ...", cfg.host, cfg.port);
+#ifdef MP_G3
+        else snprintf(st, sizeof(st), "Not connected  |  %s", G3NetLine());   // 5.02.93
+#else
         else snprintf(st, sizeof(st), "Not connected");
+#endif
         dl->AddText(ImVec2(wp.x + pad + UI::S(6), y0 + (barH - ImGui::GetTextLineHeight()) * 0.5f), Online() ? IM_COL32(95, 211, 95, 255) : MPKit::Dim(), st);
         const float bh = UI::S(64), cw = UI::S(300), nw = UI::S(360), by = y0 + (barH - bh) * 0.5f;
         ImGui::SetCursorScreenPos(ImVec2(wp.x + ws.x - pad - cw - nw - UI::S(12), by));

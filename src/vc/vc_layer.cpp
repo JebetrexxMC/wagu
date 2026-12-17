@@ -24,6 +24,12 @@
 //     carjacking, interiors (CGame::currArea), dropped weapon pickups, entity radar blips in the player's colour,
 //     health / armour bars, AFK tags, the scoreboard ([ Players ]), the [ MP ] menu, SA-MP textdraws
 // Not ported (docs/VICE_CITY_PLAN.md): voice chat, NPC traffic sync, SA clothes / gamemodes / co-op missions.
+#include <sys/ioctl.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <mod/amlmod.h>
 #include <mod/logger.h>
 #include <string.h>
@@ -434,7 +440,11 @@ static void* s_AvPed[256];   // this frame's avatar entities (hooks: "was this e
 static void* s_AvCar[256];
 static MPClient s_Client;
 static int s_nMyId = -1;
+#ifdef MP_G3
+static bool s_bJoinTried = false, s_bManualOff = true;   // 5.02.93: GTA III never joins by itself - only when you pick a server
+#else
 static bool s_bJoinTried = false, s_bManualOff = false;
+#endif
 static uint64_t s_nNextJoin = 0, s_nNextSync = 0, s_nNextBlips = 0, s_nLastFrame = 0;
 static uint32_t s_nSeq = 0;
 static int s_nSafeZone = -1;
@@ -1914,7 +1924,8 @@ static void VcmpProcess(uint64_t now)
 static std::vector<LanServer> s_G3Lobby;
 static uint64_t s_nG3LobbyAt = 0;
 static bool s_bG3LobbyMsg = false;
-static bool G3TagIsIII(const char* t) { return t && !strncasecmp(t, MP_GAME_III_TAG, 3) && (t[3] == 0 || t[3] == ','); }
+// 5.02.93: the tags field in d/<token> ends with '|' ("v1||0||iii||") - it was not accepted, so the list stayed empty
+static bool G3TagIsIII(const char* t) { return t && !strncasecmp(t, MP_GAME_III_TAG, 3) && (t[3] == 0 || t[3] == ',' || t[3] == '|'); }
 static bool G3IsIIIServer(const LanServer& s)
 {
     if(s.tags[0]) return G3TagIsIII(s.tags);
@@ -1940,7 +1951,37 @@ static void G3WriteIfMissing(const char* path, const char* body, const char* mus
     if(ok) return;
     if(FILE* f = fopen(path, "w")) { fputs(body[0] == '\n' ? body + 1 : body, f); fclose(f); logger->Info(MP_LN ": wrote %s", path); }
 }
-static int s_nG3Seen = 0;   // 5.02.90: every server in the lobby (any game)
+static int s_nG3Seen = 0;
+// 5.02.93: is the phone on Wi-Fi or mobile data? (SIOCGIFCONF: a non-loopback IPv4 address; works on every API level)
+static bool G3NetUp()
+{
+    static uint64_t at = 0; static bool up = true;
+    const uint64_t now = MP_NowMs();
+    if(at && now - at < 2000) return up;
+    at = now; up = false;
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if(fd >= 0)
+    {
+        char buf[2048]; ifconf ifc; ifc.ifc_len = sizeof(buf); ifc.ifc_buf = buf;
+        if(ioctl(fd, SIOCGIFCONF, &ifc) == 0)
+        {
+            const int n = ifc.ifc_len / (int)sizeof(ifreq); ifreq* r = (ifreq*)buf;
+            for(int i = 0; i < n && !up; ++i)
+            {
+                const sockaddr_in* a = (const sockaddr_in*)&r[i].ifr_addr;
+                if(a->sin_family == AF_INET && (ntohl(a->sin_addr.s_addr) >> 24) != 127 && a->sin_addr.s_addr) up = true;
+            }
+        }
+        close(fd);
+    }
+    return up;
+}
+static const char* G3NetLine()
+{
+    if(!G3NetUp()) return "Offline - turn on Wi-Fi or mobile data";
+    return Online::IsConnected() ? "Online" : "Online - connecting to the internet lobby...";
+}
+static uint64_t s_nG3LookSince = 0;   // 5.02.90: every server in the lobby (any game)
 static const std::vector<LanServer>& G3Lobby()
 {
     const uint64_t now = MP_NowMs();
@@ -1976,11 +2017,18 @@ static void G3Join(uint64_t now)
         LanServer sv;
         if(!G3FindLobby(want, &sv))
         {
+            if(!s_nG3LookSince) s_nG3LookSince = now;
+            if(now - s_nG3LookSince > 45000)
+            {   // 5.02.93: stop instead of "Connecting..." forever
+                Chat(0xFF6060FF, "MP " MP_GNAME ": %s is not in the internet lobby (%s)", want, G3NetLine());
+                s_bManualOff = true; s_bG3LobbyMsg = false; s_nG3LookSince = 0;
+                return;
+            }
             if(!s_bG3LobbyMsg) { Chat(0xFFC0C0C0, "MP " MP_GNAME ": looking for %s in the internet lobby...", want); s_bG3LobbyMsg = true; }
             s_nNextJoin = now + 2000;
             return;
         }
-        s_bG3LobbyMsg = false;
+        s_bG3LobbyMsg = false; s_nG3LookSince = 0;
         MP_CopyStr(host, sv.ip, sizeof(host)); port = sv.port;
         MP_CopyStr(label, sv.name, sizeof(label));
     }

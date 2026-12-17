@@ -153,6 +153,38 @@
     var b = bestRegion();
     if (b >= 0 && client && client.connected && regions[b] && curUrl && curUrl !== regions[b].web) netChanged('better');
   }, 65000);
+  function onListing(topic, payload) {
+    var tok = topic.split('/').pop(), p = payload.toString();
+    if (!p) { servers.delete(tok); render(); return; }
+    var f = p.split('|');
+    if (f[0] !== 'v1' || f.length < 7) return;
+    var name = f.slice(6).join('|').slice(0, 64);
+    var m5 = /@(\d+)(!d)?/.exec(f[5] || '');   // 4.05.1: start time + 24/7 flag
+    servers.set(tok, { port: +f[1] || 0, players: +f[2] || 0, max: +f[3] || 0, region: +f[4], name: name, seen: Date.now(), start: m5 ? +m5[1] : 0, ded: !!(m5 && m5[2]) });
+    render();
+  }
+  // 5.02.93: always read the public lobby too. The featured 24/7 servers, the VICE City LAN server and the
+  // MP LAN Server - GTA III list there; a regional broker alone only showed the San Andreas MP LAN Server.
+  var pubClient = null, pubIdx = 0;
+  function connectPublic() {
+    if (typeof mqtt === 'undefined') return;
+    if (curUrl && PUBLIC.indexOf(curUrl) === pubIdx % PUBLIC.length && client && client.connected) { setTimeout(connectPublic, 30000); return; }
+    var url = PUBLIC[pubIdx % PUBLIC.length], failed = false;
+    var c = mqtt.connect(url, { clientId: 'webp' + Math.random().toString(16).slice(2, 12), clean: true, connectTimeout: 8000, reconnectPeriod: 0, protocolVersion: 4, keepalive: 15 });
+    pubClient = c;
+    c.on('connect', function () { c.subscribe(TOPIC); });
+    c.on('message', onListing);
+    var fail = function () {
+      if (failed) return; failed = true;
+      try { c.end(true); } catch (e) {}
+      if (c !== pubClient) return;
+      pubIdx++;
+      setTimeout(connectPublic, navigator.onLine === false ? 5000 : 2000);
+    };
+    c.on('error', fail);
+    c.on('close', fail);
+  }
+  window.addEventListener('online', function () { try { if (pubClient) pubClient.end(true); } catch (e) {} pubClient = null; connectPublic(); });
   function connect() {
     if (typeof mqtt === 'undefined') { setStatus('bad', 'Live list could not load. Reload the page.'); return; }
     var br = list[bi % list.length];
@@ -166,16 +198,7 @@
       setStatus('ok', 'Live via the ' + esc(br.label));
       c.subscribe(TOPIC);
     });
-    c.on('message', function (topic, payload) {
-      var tok = topic.split('/').pop(), p = payload.toString();
-      if (!p) { servers.delete(tok); render(); return; }
-      var f = p.split('|');
-      if (f[0] !== 'v1' || f.length < 7) return;
-      var name = f.slice(6).join('|').slice(0, 64);
-      var m5 = /@(\d+)(!d)?/.exec(f[5] || '');   // 4.05.1: start time + 24/7 flag
-      servers.set(tok, { port: +f[1] || 0, players: +f[2] || 0, max: +f[3] || 0, region: +f[4], name: name, seen: Date.now(), start: m5 ? +m5[1] : 0, ded: !!(m5 && m5[2]) });
-      render();
-    });
+    c.on('message', onListing);
     var fail = function () {
       if (failed) return;
       failed = true;
@@ -198,6 +221,7 @@
   function isMw3(s) { return /^(call of duty: )?modern warfare 3$|^mw3$/i.test(s.name || ''); }   // 3.23
   function isRp(s) { return /^mega vil futuristic$/i.test((s.name || '').trim()); }   // 3.25: Mega Vil Futuristic - sky blue
   function isDz(s) { return /project day ?z/i.test(s.name || ''); }   // 3.58: Project Day Z Legacy - yellow
+  function isG3(s) { return s.port === 7779 && /^mp lan server - gta iii$/i.test((s.name || '').trim()); }   // 5.02.93: GTA III 24/7 (gold)
   function isVc(s) { return s.port === 7777 && /^vice city lan server$/i.test((s.name || '').trim()); }   // 4.13.64: GTA Vice City 24/7 (VICE Loader)
   function render() {
     var now = Date.now();
@@ -213,7 +237,7 @@
     $('st-servers').textContent = all.length;
     $('st-players').textContent = players;
     var rows = all.filter(function (s) { return filter < 0 || s.region === filter; })
-      .sort(function (a, b) { return (isDefault(b) - isDefault(a)) || (isBcw(b) - isBcw(a)) || (isMw3(b) - isMw3(a)) || (isRp(b) - isRp(a)) || (isDz(b) - isDz(a)) || (isVc(b) - isVc(a)) || (b.players - a.players) || a.name.localeCompare(b.name); });
+      .sort(function (a, b) { return (isDefault(b) - isDefault(a)) || (isBcw(b) - isBcw(a)) || (isMw3(b) - isMw3(a)) || (isRp(b) - isRp(a)) || (isDz(b) - isDz(a)) || (isVc(b) - isVc(a)) || (isG3(b) - isG3(a)) || (b.players - a.players) || a.name.localeCompare(b.name); });
     var tb = $('server-rows');
     if (!rows.length) {
       var msg = filter < 0 ? 'No servers online right now. Host one from the game and it shows up here.' : 'No servers in ' + REG[filter] + ' right now.';
@@ -225,11 +249,12 @@
         var mw3 = !bcw && isMw3(s);   // 3.23: Modern Warfare 3 - green banner + guns
         var rp = !bcw && !mw3 && isRp(s);   // 3.25: Mega Vil Futuristic - sky blue banner + RP icon
         var dz = !bcw && !mw3 && !rp && isDz(s);   // 3.58: Project Day Z Legacy - yellow banner + hand print icon
-        var vc = !bcw && !mw3 && !rp && !dz && isVc(s);   // 4.13.64: VICE City LAN server - Vice City pink
-        return '<tr' + (bcw ? ' class="bcw"' : mw3 ? ' class="mw3"' : rp ? ' class="rp"' : dz ? ' class="dz"' : vc ? ' class="vc"' : '') + '><td>' + (bcw ? '<img class="bcw-ic" src="bcw_icon.png" alt="">' : mw3 ? '<img class="bcw-ic" src="mw3_icon.png" alt="">' : rp ? '<img class="bcw-ic" src="rp_icon.png" alt="">' : dz ? '<img class="bcw-ic" src="dz_icon.png" alt="">' : '') + '<span class="sname">' + esc(s.name || 'Unnamed server') + '</span><span class="ssub">Port ' + s.port + (bcw ? ' &middot; 10 vs 10 &middot; private gamemode' : mw3 ? ' &middot; 8 teams &middot; 24/7 featured' : rp ? ' &middot; Roleplay RP &middot; 24/7 featured' : dz ? ' &middot; Proper DAYZ &middot; 24/7 featured' : vc ? ' &middot; GTA Vice City &middot; VICE Loader &middot; 24/7 featured' : '') + '</span></td>' +
+        var vc = !bcw && !mw3 && !rp && !dz && isVc(s);
+        var g3 = !bcw && !mw3 && !rp && !dz && !vc && isG3(s);   // 5.02.93   // 4.13.64: VICE City LAN server - Vice City pink
+        return '<tr' + (bcw ? ' class="bcw"' : mw3 ? ' class="mw3"' : rp ? ' class="rp"' : dz ? ' class="dz"' : vc ? ' class="vc"' : g3 ? ' class="g3"' : '') + '><td>' + (bcw ? '<img class="bcw-ic" src="bcw_icon.png" alt="">' : mw3 ? '<img class="bcw-ic" src="mw3_icon.png" alt="">' : rp ? '<img class="bcw-ic" src="rp_icon.png" alt="">' : dz ? '<img class="bcw-ic" src="dz_icon.png" alt="">' : '') + '<span class="sname">' + esc(s.name || 'Unnamed server') + '</span><span class="ssub">Port ' + s.port + (bcw ? ' &middot; 10 vs 10 &middot; private gamemode' : mw3 ? ' &middot; 8 teams &middot; 24/7 featured' : rp ? ' &middot; Roleplay RP &middot; 24/7 featured' : dz ? ' &middot; Proper DAYZ &middot; 24/7 featured' : vc ? ' &middot; GTA Vice City &middot; VICE Loader &middot; 24/7 featured' : g3 ? ' &middot; GTA III &middot; Broker bot &middot; 24/7 featured' : '') + '</span></td>' +
           '<td>' + esc(REG[s.region] || 'Unknown') + '</td>' +
           '<td class="num' + (full ? ' full' : '') + '">' + s.players + ' / ' + s.max + '</td>' +
-          '<td>' + (bcw ? '<span class="tag bcw">Brief Case War 24/7</span>' : mw3 ? '<span class="tag mw3">MW3 24/7</span>' : rp ? '<span class="tag rp">Roleplay 24/7</span>' : dz ? '<span class="tag dz">Survival 24/7</span>' : vc ? '<span class="tag vc">Vice City 24/7</span>' : isDefault(s) ? '<span class="tag def">Default 24/7</span>' : '<span class="tag">Player hosted</span>') + '</td></tr>';
+          '<td>' + (bcw ? '<span class="tag bcw">Brief Case War 24/7</span>' : mw3 ? '<span class="tag mw3">MW3 24/7</span>' : rp ? '<span class="tag rp">Roleplay 24/7</span>' : dz ? '<span class="tag dz">Survival 24/7</span>' : vc ? '<span class="tag vc">Vice City 24/7</span>' : g3 ? '<span class="tag g3">GTA III 24/7</span>' : isDefault(s) ? '<span class="tag def">Default 24/7</span>' : '<span class="tag">Player hosted</span>') + '</td></tr>';
       }).join('');
     }
     renderRegions();
@@ -278,7 +303,7 @@
     .then(function (r) { return r.ok ? r.text() : ''; })
     .catch(function () { return ''; })
     .then(function (t) { parseRegions(t || ''); renderRegions(); return measure(); })
-    .then(function () { list = brokerList(); connect(); });
+    .then(function () { list = brokerList(); connect(); connectPublic(); });
   setInterval(render, 3000);
   setInterval(measure, 60000);
 
