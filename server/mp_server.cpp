@@ -61,6 +61,7 @@ int main(int argc, char** argv)
     int region = REGION_ASIA;
     bool persistent = false;
     bool gameVC = false;   // 4.13.35: --game vc
+    bool gameIII = false;  // 5.02.86: --game iii
 
     for(int i = 1; i < argc; ++i)
     {
@@ -97,7 +98,16 @@ int main(int argc, char** argv)
         else if(!strcasecmp(argv[i], "--tags")) MP_CopyStr(dTags, argv[i + 1], sizeof(dTags));
         else if(!strcasecmp(argv[i], "--desc")) MP_CopyStr(dDesc, argv[i + 1], sizeof(dDesc));
         else if(!strcasecmp(argv[i], "--game"))   // 4.13.35: --game vc = a GTA Vice City server (SA phones are refused)
+        {
             gameVC = !strcasecmp(argv[i + 1], "vc") || !strcasecmp(argv[i + 1], "vicecity");
+            gameIII = !strcasecmp(argv[i + 1], "iii") || !strcasecmp(argv[i + 1], "gta3") || !strcasecmp(argv[i + 1], "3");   // 5.02.86
+        }
+    }
+    if(gameIII)
+    {   // 5.02.86: the "iii" tag first: SA / VC phones hide this server, GTA III phones show only these
+        char t[MP_TAGS_LEN]; snprintf(t, sizeof(t), "%s%s%s", MP_GAME_III_TAG, dTags[0] ? "," : "", dTags);
+        MP_CopyStr(dTags, t, sizeof(dTags));
+        printf("[MP Server] GTA III server (--game iii): GTA San Andreas / Vice City phones are refused\n");
     }
     if(gameVC)
     {   // the "vc" tag first: SA phones hide this server in their lists, VC phones show only these
@@ -128,7 +138,7 @@ int main(int argc, char** argv)
 
     MPServer server;
     server.SetPersistent(persistent);
-    server.SetGame(gameVC ? MP_GAME_VC : MP_GAME_SA);   // 4.13.35
+    server.SetGame(gameIII ? MP_GAME_III : gameVC ? MP_GAME_VC : MP_GAME_SA);   // 4.13.35 / 5.02.86
     if(gameVC)
     {   // 4.13.40: VC:MP-style gamemode: --vcmp <server.ini> (VC:MP format), else vcmp.ini next to the server
         const char* vf = "vcmp.ini";

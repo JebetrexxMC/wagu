@@ -947,7 +947,8 @@ void MPServer::Handle(const sockaddr_in& from, const uint8_t* data, int len)
                 if(jg != m_nGame.load())
                 {
                     PktReject rj; rj.type = PKT_REJECT; rj.reason = REJECT_WRONG_GAME; SendRaw(from, &rj, sizeof(rj));
-                    Log("Join refused (a %s phone on this %s server)", jg == MP_GAME_VC ? "GTA Vice City" : "GTA San Andreas", m_nGame.load() == MP_GAME_VC ? "Vice City" : "San Andreas");
+                    Log("Join refused (a %s phone on this %s server)", jg == MP_GAME_VC ? "GTA Vice City" : jg == MP_GAME_III ? "GTA III" : "GTA San Andreas",
+                        m_nGame.load() == MP_GAME_VC ? "Vice City" : m_nGame.load() == MP_GAME_III ? "GTA III" : "San Andreas");
                     return;
                 }
             }
@@ -1343,6 +1344,7 @@ void MPServer::Handle(const sockaddr_in& from, const uint8_t* data, int len)
             if(slot < 0 || len < (int)sizeof(PktPickupDrop) || m_Slots[slot].status) return;
             PktPickupDrop d; memcpy(&d, data, sizeof(d));
             if(m_nGame.load() == MP_GAME_VC) { if(d.weapon < 1 || d.weapon > 33 || d.weapon == 13) return; }   // 4.13.37: Vice City ids
+            else if(m_nGame.load() == MP_GAME_III) { if(d.weapon < 1 || d.weapon > 12) return; }   // 5.02.86: GTA III ids   // 4.13.37: Vice City ids
             else if(d.weapon < 1 || d.weapon > 46 || d.weapon == 19 || d.weapon == 20 || d.weapon == 21 || d.weapon == 40 || d.weapon == 44 || d.weapon == 45) return;
             int free = -1; uint64_t oldest = ~0ull; int oldestI = 0;
             for(int i = 0; i < MP_MAX_PICKUPS; ++i)

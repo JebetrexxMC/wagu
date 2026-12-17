@@ -3,7 +3,7 @@
 // addresses: every game function is found by its exported name in libGTAVC.so (vc-android-sdk), and the class
 // layouts come from reVC (JebetrexxMC/GTAviceCity: CPlaceable = vtable + CMatrix, position at +0x30 of the matrix).
 // The network, the server and the protocol are MP's own (net/client.cpp); the phone tells the server it is a Vice City
-// phone (PktJoin6.game = MP_GAME_VC), so it only joins Vice City servers (mp_server --game vc) and never meets SA players.
+// phone (PktJoin6.game = MP_GAME_ID), so it only joins Vice City servers (mp_server --game vc) and never meets SA players.
 //
 // What works in this first Vice City version:
 //   - join a Vice City server from TYFMC/MP/vc.ini (Host / Port / Name / Password), auto re-join
@@ -40,12 +40,52 @@
 #include "../net/server.h"     // MP_NowMs
 #include "../net/safezone.h"
 #include "../net/vcmp.h"      // 4.13.40: VC:MP-style gamemode (classes, teams, server cars)
+#ifdef MP_G3
+#include "../gta3/g3_data.h"   // 5.02.86: GTA III missions / cutscenes / police restarts under the VC names
+#else
 #include "vc_data.h"
+#endif
 #include "vc_puppet.h"   // 4.13.64
 #include "../game/locofacing.h"   // 5.01.03: moonwalk fix
 #include "vc_save.h"     // 5.00.02: save guard (CheckDataNotCorrupt crash)
 #include "../ui/filepick.h"   // the phone keyboard dialog (game independent)
 #include "../../imgui/stb_image.h"   // 4.13.38: title2.png / title_logo_connected2.png (implementation in hud.cpp)
+
+// 5.02.86: this file is also built for GTA III 1.8 (src/gta3/g3_layer.cpp: MP_G3, namespace G3). GTA III runs the
+// same War Drum engine as Vice City mobile (reVC / re3 layouts, CRunningScript, CHud, CFont), so one layer serves both.
+#ifdef MP_G3
+  #define MP_LIB        "libR1.so"
+  #define MP_LN         "GTA III"
+  #define MP_GAME_ID    MP_GAME_III
+  #define MP_INI_NAME   "gta3.ini"
+  #define MP_PKG        "com.rockstar.gta3"
+  #define MP_LIST_FILE  "g3_servers.txt"
+  #define MP_MY_SERVER  "My GTA III server"
+  #define MP_ZONE_COUNT g_MPSafeZoneCountIII
+  #define MP_GNAME      "GTA III"
+  #define MP_GNAME_UP   "GTA III"
+  #define MP_GNAME_FULL "GTA III"
+  #define MP_GNAME_LAN  "Liberty City LAN"
+  #define MP_GARG       "iii"
+  #define MP_DEF_PORT   7779
+  #define MP_DEF_PORT_S "7779"
+#else
+  #define MP_LIB        "libGTAVC.so"
+  #define MP_LN         "Vice City"
+  #define MP_GAME_ID    MP_GAME_VC
+  #define MP_INI_NAME   "vc.ini"
+  #define MP_PKG        "com.rockstargames.gtavc"
+  #define MP_LIST_FILE  "vc_servers.txt"
+  #define MP_MY_SERVER  "My Vice City server"
+  #define MP_ZONE_COUNT g_MPSafeZoneCountVC
+  #define MP_GNAME      "Vice City"
+  #define MP_GNAME_UP   "VICE CITY"
+  #define MP_GNAME_FULL "GTA Vice City"
+  #define MP_GNAME_LAN  "VICE City LAN"
+  #define MP_GARG       "vc"
+  #define MP_DEF_PORT   7777
+  #define MP_DEF_PORT_S "7777"
+#endif
 
 namespace VC
 {
@@ -154,7 +194,10 @@ static int   s_nTeleportSlot = -1;                            // CEntity::Telepo
 //   m_bNotFlag           0x82    0x8A
 // Parameter types (CollectParameters jump table): 1 = int32, 3 = local var (uint16 index), 6 = float (4 bytes on mobile).
 // So our command bytes must be reachable as ScriptSpace + uint32: on arm64 they live in a page mapped above ScriptSpace.
-#ifdef AML32
+#if defined(MP_G3) && defined(AML32)
+  // 5.02.86: GTA III 1.8 armv7 (libR1.so ProcessOneCommand / UpdateCompareFlag): the condition byte is one lower
+  enum { RS_IP = 0x10, RS_LOCALS = 0x30, RS_COND = 0x78, RS_ANDOR = 0x80, RS_NOT = 0x82 };
+#elif defined(AML32)
   enum { RS_IP = 0x10, RS_LOCALS = 0x30, RS_COND = 0x79, RS_ANDOR = 0x80, RS_NOT = 0x82 };
 #else
   enum { RS_IP = 0x18, RS_LOCALS = 0x38, RS_COND = 0x81, RS_ANDOR = 0x88, RS_NOT = 0x8A };
@@ -176,7 +219,7 @@ static bool InitScripts()
         if((uintptr_t)m > base && (uintptr_t)m - base < 0xFFFFF000ull) s_pCmd = (uint8_t*)m;
         else munmap(m, 0x1000);
     }
-    if(!s_pCmd) { logger->Info("Vice City: no command page within 4 GB of ScriptSpace - script commands off"); return false; }
+    if(!s_pCmd) { logger->Info(MP_LN ": no command page within 4 GB of ScriptSpace - script commands off"); return false; }
 #endif
     memset(s_Thread, 0, sizeof(s_Thread));
     return true;
@@ -193,7 +236,15 @@ static bool Cmd(uint16_t op, const char* fmt, ...)
     for(const char* f = fmt; *f && n < 240; ++f)
     {
         if(*f == 'i') { int32_t v = va_arg(ap, int); b[n++] = 1; memcpy(b + n, &v, 4); n += 4; }
+#ifdef MP_G3
+        else if(*f == 'f')
+        {   // 5.02.86: GTA III keeps the PS2 script floats: type 6 = int16 fixed point (value * 16), 2 bytes
+            double v = va_arg(ap, double) * 16.0; if(v > 32767.0) v = 32767.0; if(v < -32768.0) v = -32768.0;
+            int16_t q = (int16_t)lround(v); b[n++] = 6; memcpy(b + n, &q, 2); n += 2;
+        }
+#else
         else if(*f == 'f') { float v = (float)va_arg(ap, double); b[n++] = 6; memcpy(b + n, &v, 4); n += 4; }
+#endif
         else if(*f == 's') { const char* t = va_arg(ap, const char*); char k[8] = {}; strncpy(k, t ? t : "", 7); memcpy(b + n, k, 8); n += 8; }   // 5.00.04
         else if(*f == 'v' && nv < 16) { outs[nv] = va_arg(ap, uint32_t*); locals[nv] = (int32_t)*outs[nv]; b[n++] = 3; b[n++] = (uint8_t)nv; b[n++] = 0; ++nv; }
     }
@@ -226,16 +277,24 @@ enum : uint16_t
     OP_ADD_EXPLOSION = 0x020C, OP_START_SCRIPT_FIRE = 0x02CF, OP_REMOVE_SCRIPT_FIRE = 0x02D1,
     OP_CREATE_PICKUP_WITH_AMMO = 0x032B, OP_HAS_PICKUP_BEEN_COLLECTED = 0x0214, OP_REMOVE_PICKUP = 0x0215,
     OP_GET_CAR_COLOURS = 0x03F3, OP_SET_CAR_HEALTH = 0x0224, OP_GET_AMMO_IN_PLAYER_WEAPON = 0x0419,
+#ifdef MP_G3
+    OP_REMOVE_ALL_CHAR_WEAPONS = 0x0000,   // 5.02.86: GTA III has no REMOVE_ALL_CHAR_WEAPONS (0x048F is another command)
+#else
     OP_REMOVE_ALL_CHAR_WEAPONS = 0x048F,   // 4.13.40: class spawn weapons
+#endif
     OP_LOAD_ANIMATION = 0x04ED, OP_HAS_ANIMATION_LOADED = 0x04EE,   // 5.00.04: streamed IFP blocks (weapon / skater anims)
 };
+#ifdef MP_G3
+static bool IsVcCarModel(int m) { return m >= 90 && m <= 150; }    // 5.02.86: GTA III cars (MI_LANDSTAL .. MI_GHOST)
+#else
 static bool IsVcCarModel(int m) { return m >= 130 && m <= 236; }
+#endif
 
 static void* s_hGame = nullptr;
 template<typename T> static bool Sym(T& fn, const char* name, int& missing)
 {
     fn = (T)aml->GetSym(s_hGame, name);
-    if(!fn) { ++missing; logger->Info("Vice City: %s not found (that part is off)", name); }
+    if(!fn) { ++missing; logger->Info(MP_LN ": %s not found (that part is off)", name); }
     return fn != nullptr;
 }
 
@@ -243,7 +302,7 @@ template<typename T> static bool Sym(T& fn, const char* name, int& missing)
 struct Settings
 {
     char host[128] = "";
-    int  port = 7777;
+    int  port = MP_DEF_PORT;
     char name[MP_NAME_LEN] = "Player";
     char password[MP_PASSWORD_LEN + 1] = "";
     int  remoteSkin = MI_MALE01;
@@ -266,7 +325,7 @@ static void LoadSettings()
     char dir[512], path[600];
     snprintf(dir, sizeof(dir), "%s/TYFMC", base ? base : ""); mkdir(dir, 0777);
     snprintf(dir, sizeof(dir), "%s/TYFMC/MP", base ? base : ""); mkdir(dir, 0777);
-    snprintf(path, sizeof(path), "%s/vc.ini", dir);
+    snprintf(path, sizeof(path), "%s/" MP_INI_NAME, dir);
     MP_CopyStr(s_szDataDir, dir, sizeof(s_szDataDir));
     MP_CopyStr(s_szIni, path, sizeof(s_szIni));
     FILE* f = fopen(path, "r");
@@ -275,14 +334,14 @@ static void LoadSettings()
         f = fopen(path, "w");
         if(f)
         {
-            fputs("; MP for GTA Vice City (4.13.37). Only Vice City servers (mp_server --game vc) take a Vice City phone.\n"
+            fputs("; MP for " MP_GNAME_FULL " (4.13.37). Only " MP_GNAME " servers (mp_server --game " MP_GARG ") take a " MP_GNAME " phone.\n"
                   "[VC]\n"
                   "; the server to join when the game starts (empty = play alone)\n"
                   "Host=\n"
-                  "Port=7777\n"
+                  "Port=" MP_DEF_PORT_S "\n"
                   "Name=Player\n"
                   "Password=\n"
-                  "; model of the other players' peds (7 = a Vice City man)\n"
+                  "; model of the other players' peds (7 = a " MP_GNAME " man)\n"
                   "RemoteSkin=7\n"
                   "; text size on the screen\n"
                   "TextScale=1.0\n"
@@ -292,7 +351,7 @@ static void LoadSettings()
                   "NameTags=1\n", f);
             fclose(f);
         }
-        logger->Info("Vice City: wrote %s (set Host= to join a Vice City server)", path);
+        logger->Info(MP_LN ": wrote %s (set Host= to join a " MP_GNAME " server)", path);
         return;
     }
     char line[256];
@@ -311,14 +370,14 @@ static void LoadSettings()
         else if(!strcasecmp(k, "NameTags")) cfg.nameTags = atoi(v);
     }
     fclose(f);
-    logger->Info("Vice City: vc.ini host '%s' port %d name '%s'", cfg.host, cfg.port, cfg.name);
+    logger->Info(MP_LN ": vc.ini host '%s' port %d name '%s'", cfg.host, cfg.port, cfg.name);
 }
 static void SaveSettings()   // 4.13.37: the MP menu changes host / name / markers / tags
 {
     if(!s_szIni[0]) return;
     FILE* f = fopen(s_szIni, "w");
     if(!f) return;
-    fprintf(f, "; MP for GTA Vice City (4.13.37). Only Vice City servers (mp_server --game vc) take a Vice City phone.\n[VC]\n"
+    fprintf(f, "; MP for " MP_GNAME_FULL " (4.13.37). Only " MP_GNAME " servers (mp_server --game " MP_GARG ") take a " MP_GNAME " phone.\n[VC]\n"
                "Host=%s\nPort=%d\nName=%s\nPassword=%s\nRemoteSkin=%d\nTextScale=%.2f\nBlips=%d\nNameTags=%d\n",
             cfg.host, cfg.port, cfg.name, cfg.password, cfg.remoteSkin, cfg.textScale, cfg.blips, cfg.nameTags);
     fclose(f);
@@ -425,6 +484,15 @@ struct SpawnJob { int idx = -1; int stage = 0; uint64_t at = 0, until = 0; bool 
 static SpawnJob s_Spawn;
 
 static uint32_t RgbaToAbgr(uint32_t c) { return 0xFF000000u | ((c >> 24) & 0xFF) | (((c >> 16) & 0xFF) << 8) | (((c >> 8) & 0xFF) << 16); }
+#ifdef MP_G3
+static int MapWeather(int sa)
+{   // 5.02.86: San Andreas weather ids -> GTA III (0 sunny, 1 cloudy, 2 rainy, 3 foggy)
+    switch(sa) { case 8: case 16: return 2; case 9: case 19: return 3; case 4: case 7: case 12: case 15: return 1; default: return 0; }
+}
+// GTA III weapons: 0 fist, 1 bat, 2 colt, 3 uzi, 4 shotgun, 5 AK, 6 M16, 7 sniper, 8 rocket, 9 flame, 10 molotov, 11 grenade, 12 detonator
+static bool IsBlastWeapon(int w) { return w >= 8 && w <= 11; }
+static bool ValidVcWeapon(int w) { return w >= 0 && w <= 12; }
+#else
 static int MapWeather(int sa)
 {   // San Andreas weather ids -> Vice City (0 sunny, 1 cloudy, 2 rainy, 3 foggy, 4 extra sunny, 5 hurricane)
     switch(sa) { case 8: case 16: return 2; case 9: case 19: return 3; case 4: case 7: case 12: case 15: return 1;
@@ -433,6 +501,7 @@ static int MapWeather(int sa)
 // Vice City weapons: 12 grenade, 13 detonator grenade, 14 teargas, 15 molotov, 16 rocket, 30 rocket launcher, 31 flamethrower
 static bool IsBlastWeapon(int w) { return (w >= 12 && w <= 16) || w == 30 || w == 31; }
 static bool ValidVcWeapon(int w) { return w >= 0 && w <= 33; }
+#endif
 
 // 4.13.64: like San Andreas MP chat lines: a player line keeps the name apart (drawn in the player's colour, then ": ",
 // then the message in white); text = the whole line (VICE Loader overlay, log)
@@ -447,7 +516,7 @@ static void Chat(uint32_t color, const char* fmt, ...)
     s_Chat.push_back({ buf, color, MP_NowMs() });
     OverlayChat(color, buf);
     if(s_Chat.size() > 30) s_Chat.erase(s_Chat.begin());
-    logger->Info("Vice City chat: %s", buf);
+    logger->Info("" MP_GNAME " chat: %s", buf);
 }
 static void ChatPlayer(const char* name, uint32_t nameColor, const char* text)
 {   // "Name: text" - the name in the player's colour, the text white (San Andreas MP)
@@ -456,7 +525,7 @@ static void ChatPlayer(const char* name, uint32_t nameColor, const char* text)
     s_Chat.push_back(l);
     OverlayChat(0xFFFFFFFF, buf);
     if(s_Chat.size() > 30) s_Chat.erase(s_Chat.begin());
-    logger->Info("Vice City chat: %s", buf);
+    logger->Info("" MP_GNAME " chat: %s", buf);
 }
 static void Help(const char* text)
 {
@@ -464,7 +533,11 @@ static void Help(const char* text)
     static uint16_t w[200]; int i = 0;
     for(; text[i] && i < 199; ++i) w[i] = (uint8_t)text[i];
     w[i] = 0;
+#ifdef MP_G3
+    ((void (*)(uint16_t*, bool))SetHelpMessage)(w, false);   // 5.02.86: GTA III CHud::SetHelpMessage(text, quick)
+#else
     SetHelpMessage(w, false, false, false);
+#endif
 }
 
 static void* RemotePed(Remote& r) { return (r.pedRef >= 0 && GetPed) ? GetPed(r.pedRef) : nullptr; }
@@ -477,7 +550,7 @@ static bool IsAvatar(void* e)
 }
 static int WeaponModel(int w)
 {
-    if(w <= 0 || w > 36 || !GetWeaponInfo) return -1;
+    if(w <= 0 || !ValidVcWeapon(w) || !GetWeaponInfo) return -1;
     uint8_t* wi = (uint8_t*)GetWeaponInfo(w);
     if(!wi) return -1;
     int m = *(int*)(wi + WINFO_MODEL);
@@ -497,6 +570,9 @@ static bool LoadModel(int m)
 // so the game keeps it), and an avatar stays unarmed until it is in memory.
 static const char* VcWeaponAnimBlock(int w)
 {
+#ifdef MP_G3
+    return nullptr; (void)w;   // 5.02.86: GTA III has every ped animation in ped.ifp (no streamed blocks, no 04ED)
+#endif
     switch(w)
     {
     case 3: case 4: case 6: case 7: return "baseball";
@@ -516,6 +592,9 @@ static const char* VcWeaponAnimBlock(int w)
 }
 static const char* VcSkinAnimBlock(int skin)
 {
+#ifdef MP_G3
+    return nullptr; (void)skin;
+#endif
     switch(skin)
     {
     case 5: return "medic";
@@ -532,7 +611,12 @@ static bool LoadAnimBlock(const char* name)
     Cmd(OP_LOAD_ANIMATION, "s", name); Cmd(OP_LOAD_ALL_MODELS_NOW, "");
     return Cmd(OP_HAS_ANIMATION_LOADED, "s", name);
 }
-static int SkinModel(const Remote& r) { return (r.skin >= 1 && r.skin <= 106) ? r.skin : cfg.remoteSkin; }
+#ifdef MP_G3
+enum { MP_LAST_SKIN = 89 };    // 5.02.86: GTA III peds 1 .. 89 (MI_LAST_PED)
+#else
+enum { MP_LAST_SKIN = 106 };
+#endif
+static int SkinModel(const Remote& r) { return (r.skin >= 1 && r.skin <= MP_LAST_SKIN) ? r.skin : cfg.remoteSkin; }
 static int MyChar()
 {
     uint32_t h = 0;
@@ -597,8 +681,8 @@ public:
     {
         s_nMyId = w.yourId;
         char sn[33]; memcpy(sn, w.serverName, 32); sn[32] = 0;
-        Chat(0xFF80FF80, "Connected to %s (Vice City)", sn);
-        Help("MP Vice City: connected");
+        Chat(0xFF80FF80, "Connected to %s (" MP_GNAME ")", sn);
+        Help("MP " MP_GNAME ": connected");
         s_nLogoAt = MP_NowMs();   // 4.13.38: title_logo_connected2.png
     }
     void OnVoice(int id, uint16_t seq, uint8_t flags, const uint8_t* opus, int len) override { VcVoicePacket(id, seq, flags, opus, len); }   // 4.13.54
@@ -864,7 +948,7 @@ public:
         if(e.id == s_nMyId || e.expType > 11) return;
         float p[3]; memcpy(p, e.pos, 12);
         if(NearForeign(p)) return;   // the avatar's replayed rocket / grenade already blew up here
-        if(MP_SafeZoneAt(p[0], p[1], p[2], MP_GAME_VC) >= 0) return;
+        if(MP_SafeZoneAt(p[0], p[1], p[2], MP_GAME_ID) >= 0) return;
         s_bApplyingNet = true;
         Cmd(OP_ADD_EXPLOSION, "fffi", p[0], p[1], p[2], (int)e.expType);
         s_bApplyingNet = false;
@@ -873,7 +957,7 @@ public:
     {
         if(f.id == s_nMyId || s_Fires.size() >= 16) return;
         float p[3]; memcpy(p, f.pos, 12);
-        if(MP_SafeZoneAt(p[0], p[1], p[2], MP_GAME_VC) >= 0) return;
+        if(MP_SafeZoneAt(p[0], p[1], p[2], MP_GAME_ID) >= 0) return;
         uint32_t h = 0;
         s_bApplyingNet = true;
         Cmd(OP_START_SCRIPT_FIRE, "fffv", p[0], p[1], p[2], &h);
@@ -967,7 +1051,15 @@ DECL_HOOK(bool, VC_AddProjectile, void* owner, int weapon, CVector pos, float fo
     }
     return VC_AddProjectile(owner, weapon, pos, force);
 }
+#ifdef MP_G3
+DECL_HOOK(bool, VC_AddExplosion, void* ent, void* culprit, int type, const CVector& pos, uint32_t lifetime)   // 5.02.86: GTA III
+  #define MP_EXP_ARGS ent, culprit, type, pos, lifetime
+  #define MP_EXP_SYM "_ZN10CExplosion12AddExplosionEP7CEntityS1_14eExplosionTypeRK7CVectorj"
+#else
 DECL_HOOK(bool, VC_AddExplosion, void* ent, void* culprit, int type, const CVector& pos, uint32_t lifetime, uint8_t sound, float radius)
+  #define MP_EXP_ARGS ent, culprit, type, pos, lifetime, sound, radius
+  #define MP_EXP_SYM "_ZN10CExplosion12AddExplosionEP7CEntityS1_14eExplosionTypeRK7CVectorjhf"
+#endif
 {
     if(!s_bApplyingNet && Online() && culprit)
     {
@@ -985,7 +1077,7 @@ DECL_HOOK(bool, VC_AddExplosion, void* ent, void* culprit, int type, const CVect
         }
         else if(IsAvatar(culprit)) MarkForeign(p);
     }
-    return VC_AddExplosion(ent, culprit, type, pos, lifetime, sound, radius);
+    return VC_AddExplosion(MP_EXP_ARGS);
 }
 static void SendFire(const float* p, float size)
 {
@@ -1028,7 +1120,11 @@ static void ReplayShot(Remote& r, const ShotEntry& e)
     const uint64_t now = MP_NowMs();
     if(e.kind == 0)
     {   // a bullet: the tracer from their gun to where it hit, a muzzle light, and they face that way
+#ifdef MP_G3
+        if(AddTrace) ((void (*)(CVector*, CVector*))AddTrace)(&a, &b);
+#else
         if(AddTrace) AddTrace(&a, &b, e.weapon, ped);
+#endif
         if(AddLight) { CVector d = { 0, 0, 0 }; AddLight(0, a, d, 3.0f, 1.0f, 0.8f, 0.4f, 0, false); }
         r.shotDir[0] = b.x - a.x; r.shotDir[1] = b.y - a.y; r.lastShot = now;
     }
@@ -1264,8 +1360,12 @@ static void UpdateRemotes(uint64_t now, float dt)
         if(po.stop) { Cmd(OP_SET_CHAR_OBJ_NO_OBJ, "i", r.pedRef); r.gotoMode = 0; }
         if(po.issue)
         {
+#ifdef MP_G3
+            const uint16_t op = po.gait != VcPuppet::GAIT_WALK ? OP_SET_CHAR_OBJ_RUN_TO_COORD : OP_SET_CHAR_OBJ_GOTO_COORD_ON_FOOT;   // no 0502 in GTA III
+#else
             const uint16_t op = po.gait == VcPuppet::GAIT_SPRINT ? OP_SET_CHAR_OBJ_SPRINT_TO_COORD
                               : po.gait == VcPuppet::GAIT_RUN ? OP_SET_CHAR_OBJ_RUN_TO_COORD : OP_SET_CHAR_OBJ_GOTO_COORD_ON_FOOT;
+#endif
             Cmd(op, "iff", r.pedRef, po.goal[0], po.goal[1]);
             r.gotoMode = po.gait; r.lastGoto[0] = po.goal[0]; r.lastGoto[1] = po.goal[1]; r.gotoAt = now;
         }
@@ -1413,7 +1513,7 @@ static void SendMySync(uint64_t now)
     s_Client.SendSync(buf, (int)sizeof(PktSync) + n);
 
     // safe zones (the server drops every hit in or into them)
-    int z = MP_SafeZoneAt(at[0], at[1], at[2], MP_GAME_VC);
+    int z = MP_SafeZoneAt(at[0], at[1], at[2], MP_GAME_ID);
     if(z != s_nSafeZone)
     {
         if(z >= 0) { char t[128]; snprintf(t, sizeof(t), "Safe zone: %s - nobody can hurt you here", g_MPSafeZonesVC[z].name); Help(t); }
@@ -1485,10 +1585,10 @@ static void Reconnect()
 static void ShowMenu()
 {
     if(s_bGuiOk) { s_bGuiMenu = !s_bGuiMenu; return; }   // 4.13.54: the ImGui MP window
-    Chat(0xFFFFE080, "[MP Vice City] %s:%d %s", cfg.host[0] ? cfg.host : "(no server)", cfg.port, Online() ? "online" : "offline");
+    Chat(0xFFFFE080, "[MP " MP_GNAME "] %s:%d %s", cfg.host[0] ? cfg.host : "(no server)", cfg.port, Online() ? "online" : "offline");
     Chat(0xFFFFFFFF, "1. Players   2. Server   3. Name (%s)   4. Reconnect", cfg.name);
     Chat(0xFFFFFFFF, "5. Map markers %s   6. Name tags %s   7. Disconnect%s", cfg.blips ? "on" : "off", cfg.nameTags ? "on" : "off", s_VcClasses.empty() ? "" : "   8. Class");
-    Chat(0xFFFFFFFF, "9. VICE City LAN server %s", s_VcLan.IsRunning() ? "(stop)" : "(host on this phone)");   // 4.13.63
+    Chat(0xFFFFFFFF, "9. " VC_LAN_DEFAULT_NAME " %s", s_VcLan.IsRunning() ? "(stop)" : "(host on this phone)");   // 4.13.63
     Ask(ASK_MENU, "MP menu - type the number", "", 2, true);
 }
 static void MenuPick(int n)
@@ -1623,7 +1723,7 @@ static void SpawnClass(int idx)
 }
 static bool SkinUsable(int skin)
 {
-    if(!PedSetModelIndex || skin < 1 || skin > 106 || skin == 8) return false;
+    if(!PedSetModelIndex || skin < 1 || skin > MP_LAST_SKIN || skin == 8) return false;
     if(s_pModelInfoPtrs && !s_pModelInfoPtrs[skin]) return false;   // 5.02.83: an id this game's peds.ide doesn't have
     return true;
 }
@@ -1639,11 +1739,14 @@ static void ChangePlayerSkin(void* ped, int skin)
         PedDeleteRwObject(ped);    // old body + old model ref
         *mi = (int16_t)skin;
         PedDress(ped);             // SetModelIndex(skin) + idle anim + PED_IDLE
-        logger->Info("Vice City: class skin %d set (Dress)", skin);
+        logger->Info(MP_LN ": class skin %d set (Dress)", skin);
         return;
     }
+#ifdef MP_G3
+    if(PedDeleteRwObject) PedDeleteRwObject(ped);   // 5.02.86: GTA III CPed::SetModelIndex builds the body + idle anim itself
+#endif
     PedSetModelIndex(ped, (unsigned)skin);
-    logger->Info("Vice City: class skin %d set (SetModelIndex only - CPed::Dress not found)", skin);
+    logger->Info(MP_LN ": class skin %d set (SetModelIndex only - CPed::Dress not found)", skin);
 }
 static void SpawnStep(uint64_t now)
 {
@@ -1658,7 +1761,7 @@ static void SpawnStep(uint64_t now)
         if(car) Cmd(OP_WARP_CHAR_FROM_CAR_TO_COORD, "ifff", s_nMyChar, k.pos[0], k.pos[1], k.pos[2]);
         else Cmd(OP_SET_PLAYER_COORDINATES, "ifff", 0, k.pos[0], k.pos[1], k.pos[2]);
         Cmd(OP_SET_PLAYER_HEADING, "if", 0, k.angle);
-        Cmd(OP_REMOVE_ALL_CHAR_WEAPONS, "i", s_nMyChar);   // the weapon model leaves the hand before the body changes
+        if(OP_REMOVE_ALL_CHAR_WEAPONS) Cmd(OP_REMOVE_ALL_CHAR_WEAPONS, "i", s_nMyChar);   // the weapon model leaves the hand before the body changes
         if(SkinUsable(k.skin)) Cmd(OP_REQUEST_MODEL, "i", k.skin);
         for(int i = 0; i < 3; ++i) { const int m = WeaponModel(k.weapon[i]); if(k.weapon[i] > 0 && k.weapon[i] <= 33 && m > 0) Cmd(OP_REQUEST_MODEL, "i", m); }
         s_Spawn.stage = 2; s_Spawn.at = now + 100; s_Spawn.until = now + 4000;
@@ -1674,7 +1777,7 @@ static void SpawnStep(uint64_t now)
             if(!ok && !s_Spawn.forced && now >= s_Spawn.until - 2000) { s_Spawn.forced = true; ok = LoadModel(k.skin); }
             if(!ok && now < s_Spawn.until) { s_Spawn.at = now + 100; return; }
             if(ok && LoadAnimBlock(VcSkinAnimBlock(k.skin))) ChangePlayerSkin(ped, k.skin);
-            else logger->Info("Vice City: class skin %d did not load - the spawn keeps the current skin", k.skin);
+            else logger->Info(MP_LN ": class skin %d did not load - the spawn keeps the current skin", k.skin);
         }
         s_Spawn.stage = 3; s_Spawn.at = now + 100;   // weapons on the next frame, on the new body
         return;
@@ -1771,9 +1874,9 @@ static void Process()
 
     if(cfg.host[0] && !s_bManualOff && s_Client.GetState() == NET_DISCONNECTED && now >= s_nNextJoin)
     {
-        if(!s_bJoinTried) Chat(0xFFFFFFFF, "MP Vice City: joining %s:%d as %s", cfg.host, cfg.port, cfg.name);
+        if(!s_bJoinTried) Chat(0xFFFFFFFF, "MP " MP_GNAME ": joining %s:%d as %s", cfg.host, cfg.port, cfg.name);
         s_bJoinTried = true;
-        s_Client.SetGame(MP_GAME_VC);
+        s_Client.SetGame(MP_GAME_ID);
         s_Client.SetJoinPassword(cfg.password);
         s_Client.Connect(cfg.host, (uint16_t)cfg.port, cfg.name, 0);
         s_nNextJoin = now + 20000;
@@ -1884,11 +1987,11 @@ static bool LoadImage(VcImage& im, const char* file)
     if(im.tried) return im.spr.tex != nullptr;
     im.tried = true;
     if(!RwImageCreate || !RwImageAllocatePixels || !RwImageDestroy || !RwImageFindRasterFormat || !RwRasterCreate ||
-       !RwRasterSetFromImage || !RwTextureCreate || !SpriteDraw) { logger->Info("Vice City: no RenderWare image functions - %s not shown", file); return false; }
+       !RwRasterSetFromImage || !RwTextureCreate || !SpriteDraw) { logger->Info(MP_LN ": no RenderWare image functions - %s not shown", file); return false; }
     char path[640]; snprintf(path, sizeof(path), "%s/%s", s_szDataDir, file);
     int w = 0, h = 0, n = 0;
     unsigned char* px = stbi_load(path, &w, &h, &n, 4);
-    if(!px) { logger->Info("Vice City: %s not found - copy it into files/TYFMC/MP of GTA Vice City", path); return false; }
+    if(!px) { logger->Info(MP_LN ": %s not found - copy it into files/TYFMC/MP of " MP_GNAME_FULL "", path); return false; }
     const int TW = 1024, TH = 512;
     RwImage* img = RwImageCreate(TW, TH, 32);
     if(img) RwImageAllocatePixels(img);
@@ -1914,13 +2017,13 @@ static bool LoadImage(VcImage& im, const char* file)
     void* ras = (rw == TW && rh == TH) ? RwRasterCreate(rw, rh, rd, rf) : nullptr;
     if(ras) ras = RwRasterSetFromImage(ras, img);
     RwImageDestroy(img);
-    if(!ras) { logger->Error("Vice City: %s: no %dx%d texture (format %dx%d)", file, TW, TH, rw, rh); return false; }
+    if(!ras) { logger->Error(MP_LN ": %s: no %dx%d texture (format %dx%d)", file, TW, TH, rw, rh); return false; }
     void* tex = RwTextureCreate(ras);
     if(!tex) return false;
     // RwTexture::filterAddressing (after raster, dict, link, name[32], mask[32]): linear filter, clamped edges
     *(uint32_t*)((uint8_t*)tex + 4 * sizeof(void*) + 64) = 0x3302;
     im.spr.tex = tex; im.w = w; im.h = h;
-    logger->Info("Vice City: loaded %s (%dx%d)", path, w, h);
+    logger->Info(MP_LN ": loaded %s (%dx%d)", path, w, h);
     return true;
 }
 static void DrawImage(VcImage& im, const char* file, float cx, float cy, float maxW, float maxH, float alpha)
@@ -1955,6 +2058,9 @@ static void DrawTitles(float sw, float sh, bool online, uint64_t now)
 }
 
 #include "vc_gui.inc"   // 4.13.54: the San Andreas MP interface (top bar, launcher, pages, voice, dialogs); leaves namespace VC open
+#ifdef MP_G3
+#include "../gta3/g3_ui.inc"   // 5.02.86: GTA III top bar + MODS page, drawn with CSprite2d / CFont
+#endif
 
 // ---- 4.13.64: chat + name tags exactly like San Andreas MP (src/ui/hud.cpp DrawChat / DrawNameTag) ------------------
 // Same place, sizes (UI::S = px * screen height / 1080), colours, fade, outline (UI::OutlinedText: black 4-way copy,
@@ -2130,7 +2236,11 @@ static void Draw()
     if(FontSetDropShadow) FontSetDropShadow(1);
 
     const uint64_t now = MP_NowMs();
+#ifdef MP_G3
+    const bool gui = true;   // 5.02.86: the native top bar (g3_ui.inc) replaces the CFont buttons
+#else
     const bool gui = s_bGuiOk;
+#endif
     if(gui) for(auto& b : s_Btn) b[2] = 0;   // 4.13.54: the top bar replaces the CFont buttons
     else
     {   // buttons: Chat / Players (online), MP (always: server, name, reconnect...)
@@ -2199,7 +2309,11 @@ static void Draw()
         char t[64]; snprintf(t, sizeof(t), "%s - %s", s_VcInfo.gameName, VcTeamName(s_nMyTeam));
         Text(sh * 0.03f, sh * 0.27f, t, s_nMyTeam < VCMP_MAX_TEAMS ? RgbaToAbgr(g_VcmpTeamColor[s_nMyTeam]) : 0xFFFFFFFF);
     }
+#ifdef MP_G3
+    G3DrawGame(sw, sh);         // 5.02.86: ... / Chat / Mic / ML + panels
+#else
     GuiFrame(sw, sh, online);   // 4.13.54: ImGui on top of the game's HUD
+#endif
 }
 
 // ---- 5.00.02: save guard -----------------------------------------------------------------------------------------
@@ -2244,7 +2358,7 @@ static bool CheckSaveOriginal(bool (*orig)(int, char*), int slot, char* buf)
     {
         static uint32_t s_nTold = 0;
         if(!(s_nTold & (1u << (slot & 31)))) { s_nTold |= 1u << (slot & 31);
-            logger->Error("Vice City: save slot %d (GTA3sf%d.b) is incomplete or from another game version - the game closed it twice, "
+            logger->Error(MP_LN ": save slot %d (GTA3sf%d.b) is incomplete or from another game version - the game closed it twice, "
                           "MP blocked the second close so the game does not crash. The slot shows as corrupt.", slot + 1, slot + 1); }
         return false;
     }
@@ -2252,8 +2366,8 @@ static bool CheckSaveOriginal(bool (*orig)(int, char*), int slot, char* buf)
 }
 DECL_HOOK(bool, VC_CheckDataNotCorrupt, int slot, char* buf)
 {
-    static const char* const kDirs[] = { nullptr, "/storage/emulated/0/Android_unprotected/data/com.rockstargames.gtavc/files",
-                                         "/storage/emulated/0/Android/data/com.rockstargames.gtavc/files" };
+    static const char* const kDirs[] = { nullptr, "/storage/emulated/0/Android_unprotected/data/" MP_PKG "/files",
+                                         "/storage/emulated/0/Android/data/" MP_PKG "/files" };
     std::vector<uint8_t> d; char path[700]; bool found = false;
     for(const char* dir : kDirs)
     {
@@ -2262,11 +2376,14 @@ DECL_HOOK(bool, VC_CheckDataNotCorrupt, int slot, char* buf)
         snprintf(path, sizeof(path), "%s/GTA3sf%d.b", dir, slot + 1);
         if(ReadWhole(path, d)) { found = true; break; }
     }
+#ifdef MP_G3
+    found = false;   // 5.02.86: the block scan knows the Vice City save layout only (GTA III keeps the double close guard)
+#endif
     if(found && !VcSaveScan(d.data(), d.size()))
     {
         static uint32_t s_nWarned = 0;
         if(!(s_nWarned & (1u << (slot & 31)))) { s_nWarned |= 1u << (slot & 31);
-            logger->Error("Vice City: save %s is damaged (a block runs past the end of the file) - shown as corrupt so the game does not crash. "
+            logger->Error(MP_LN ": save %s is damaged (a block runs past the end of the file) - shown as corrupt so the game does not crash. "
                           "Delete or replace that file.", path); }
         return false;
     }
@@ -2287,29 +2404,35 @@ DECL_HOOKv(VC_CHud_Draw)
 
 bool Start()
 {
-    s_hGame = aml->GetLibHandle("libGTAVC.so");
-    if(!s_hGame) { logger->Error("Vice City: libGTAVC.so handle not found - MP stays off"); return false; }
+    s_hGame = aml->GetLibHandle(MP_LIB);
+    if(!s_hGame) { logger->Error(MP_LN ": " MP_LIB " handle not found - MP stays off"); return false; }
     if(aml->GetSym(s_hGame, "_Z19CheckDataNotCorruptiPc"))   // 5.00.02: first, so it is on even when MP itself stays off
     {
         if(aml->GetSym(s_hGame, "_Z12OS_FileClosePv")) { HOOKSYM(VC_OS_FileClose, s_hGame, "_Z12OS_FileClosePv"); s_bCloseGuard = true; }
         HOOKSYM(VC_CheckDataNotCorrupt, s_hGame, "_Z19CheckDataNotCorruptiPc");
-        logger->Info("Vice City: save guard on (CheckDataNotCorrupt, double close guard %s)", s_bCloseGuard ? "on" : "OFF - OS_FileClose not found");
+        logger->Info(MP_LN ": save guard on (CheckDataNotCorrupt, double close guard %s)", s_bCloseGuard ? "on" : "OFF - OS_FileClose not found");
     }
-    else logger->Info("Vice City: CheckDataNotCorrupt not found - save guard off");
+    else logger->Info(MP_LN ": CheckDataNotCorrupt not found - save guard off");
     int missing = 0;
-    if(!Sym(FindPlayerPed, "_Z13FindPlayerPedv", missing)) { logger->Error("Vice City: FindPlayerPed not found - this libGTAVC.so is not supported, MP stays off"); return false; }
+    if(!Sym(FindPlayerPed, "_Z13FindPlayerPedv", missing)) { logger->Error(MP_LN ": FindPlayerPed not found - this " MP_LIB " is not supported, MP stays off"); return false; }
     Sym(FindPlayerVehicle, "_Z17FindPlayerVehiclev", missing);
     Sym(GetPedRef, "_ZN6CPools9GetPedRefEP4CPed", missing);
     Sym(GetPed, "_ZN6CPools6GetPedEi", missing);
     Sym(PedTeleport, "_ZN4CPed8TeleportE7CVector", missing);
     Sym(PedSetModelIndex, "_ZN4CPed13SetModelIndexEj", missing);   // 4.13.40
+#ifndef MP_G3
     Sym(PedDress, "_ZN4CPed5DressEv", missing);                     // 5.02.83: safe class skin change
+#endif
     PedDeleteRwObject = (decltype(PedDeleteRwObject))aml->GetSym(s_hGame, "_ZN4CPed14DeleteRwObjectEv");
     if(!PedDeleteRwObject) Sym(PedDeleteRwObject, "_ZN7CEntity14DeleteRwObjectEv", missing);
     s_pModelInfoPtrs = (void**)aml->GetSym(s_hGame, "_ZN10CModelInfo16ms_modelInfoPtrsE");
     memset(s_PlayerTeam, VCMP_TEAM_NONE, sizeof(s_PlayerTeam));
     Sym(SetHeading, "_ZN10CPlaceable10SetHeadingEf", missing);
+#ifdef MP_G3
+    Sym(SetHelpMessage, "_ZN4CHud14SetHelpMessageEPtb", missing);   // 5.02.86: (text, quick) in GTA III
+#else
     Sym(SetHelpMessage, "_ZN4CHud14SetHelpMessageEPtbbb", missing);
+#endif
     Sym(FontSetScale, "_ZN5CFont8SetScaleEff", missing);
     Sym(FontSetColor, "_ZN5CFont8SetColorE5CRGBA", missing);
     Sym(FontSetDropColor, "_ZN5CFont12SetDropColorE5CRGBA", missing);
@@ -2321,7 +2444,8 @@ bool Start()
     Sym(FontSetRightOn, "_ZN5CFont17SetRightJustifyOnEv", missing);
     Sym(FontSetRightOff, "_ZN5CFont18SetRightJustifyOffEv", missing);
     Sym(FontSetCentreSize, "_ZN5CFont13SetCentreSizeEf", missing);
-    Sym(FontSetBgOff, "_ZN5CFont15SetBackgroundOffEv", missing);
+    FontSetBgOff = (decltype(FontSetBgOff))aml->GetSym(s_hGame, "_ZN5CFont16SetBackgroundOffEv");   // 5.02.86: the real name
+    if(!FontSetBgOff) Sym(FontSetBgOff, "_ZN5CFont15SetBackgroundOffEv", missing);
     Sym(FontPrint, "_ZN5CFont11PrintStringEffPt", missing);
     {   // 4.13.64: optional (chat / name tag box widths) - not counted as missing
         static const char* const kW[] = { "_ZN5CFont14GetStringWidthEPtbb", "_ZN5CFont14GetStringWidthEPtb", "_ZN5CFont14GetStringWidthEPth", "_ZN5CFont14GetStringWidthEPt" };
@@ -2347,8 +2471,13 @@ bool Start()
     Sym(RwRenderStateSet, "_Z16RwRenderStateSet13RwRenderStatePv", missing);
     Sym(AddLight, "_ZN12CPointLights8AddLightEh7CVectorS0_ffffhb", missing);
     Sym(GetWeaponInfo, "_ZN11CWeaponInfo13GetWeaponInfoE11eWeaponType", missing);
+#ifdef MP_G3
+    Sym(AddTrace, "_ZN13CBulletTraces8AddTraceEP7CVectorS1_", missing);   // 5.02.86: (start, end) in GTA III
+    // GTA III has no interiors (no CGame::currArea): area 0 everywhere; no CPed::Dress (SetModelIndex adds the idle anim)
+#else
     Sym(AddTrace, "_ZN13CBulletTraces8AddTraceEP7CVectorS1_iP7CEntity", missing);
     Sym(pCurrArea, "_ZN5CGame8currAreaE", missing);
+#endif
     Sym(pOnMissionFlag, "_ZN11CTheScripts14OnAMissionFlagE", missing);
     Sym(pScriptSpace, "_ZN11CTheScripts11ScriptSpaceE", missing);
     Sym(pCutsceneRunning, "_ZN12CCutsceneMgr10ms_runningE", missing);
@@ -2361,28 +2490,31 @@ bool Start()
         void** vt = (void**)aml->GetSym(s_hGame, "_ZTV11CAutomobile");
         uintptr_t fn = (uintptr_t)aml->GetSym(s_hGame, "_ZN11CAutomobile8TeleportE7CVector");
         if(vt && fn) for(int i = 2; i < 80; ++i) if(((uintptr_t)vt[i] & ~(uintptr_t)1) == (fn & ~(uintptr_t)1)) { s_nTeleportSlot = i - 2; break; }
-        logger->Info("Vice City: vehicle Teleport vtable slot %d", s_nTeleportSlot);
+        logger->Info(MP_LN ": vehicle Teleport vtable slot %d", s_nTeleportSlot);
     }
-    if(!aml->GetSym(s_hGame, "_ZN5CGame7ProcessEv")) { logger->Error("Vice City: CGame::Process not found - MP stays off"); return false; }
-    if(!GetPed || !GetVehicle) { logger->Error("Vice City: CPools::GetPed / GetVehicle not found - MP stays off"); return false; }
+    if(!aml->GetSym(s_hGame, "_ZN5CGame7ProcessEv")) { logger->Error(MP_LN ": CGame::Process not found - MP stays off"); return false; }
+    if(!GetPed || !GetVehicle) { logger->Error(MP_LN ": CPools::GetPed / GetVehicle not found - MP stays off"); return false; }
 
     LoadSettings();
     const bool scripts = InitScripts();
-    logger->Info("Vice City: script commands %s", scripts ? "on" : "OFF - MP Vice City needs them, multiplayer stays off");
+    logger->Info(MP_LN ": script commands %s", scripts ? "on" : "OFF - MP " MP_GNAME " needs them, multiplayer stays off");
     if(!scripts) return false;
     memset(&s_Shot, 0, sizeof(s_Shot));
     HOOKSYM(VC_CGame_Process, s_hGame, "_ZN5CGame7ProcessEv");
     if(aml->GetSym(s_hGame, "_ZN4CHud4DrawEv")) HOOKSYM(VC_CHud_Draw, s_hGame, "_ZN4CHud4DrawEv");
+#ifdef MP_G3
+    G3UiStart();   // 5.02.86
+#endif
     // 4.13.37: bullet / projectile / explosion / fire sync (each one only when the game has the function)
     int hooks = 0;
-    auto H = [&](const char* sym) { bool ok = aml->GetSym(s_hGame, sym) != 0; if(!ok) logger->Info("Vice City: %s not found (that sync is off)", sym); else ++hooks; return ok; };
+    auto H = [&](const char* sym) { bool ok = aml->GetSym(s_hGame, sym) != 0; if(!ok) logger->Info(MP_LN ": %s not found (that sync is off)", sym); else ++hooks; return ok; };
     if(H("_ZN7CWeapon14DoBulletImpactEP7CEntityS1_P7CVectorS3_P9CColPoint9CVector2D")) HOOKSYM(VC_DoBulletImpact, s_hGame, "_ZN7CWeapon14DoBulletImpactEP7CEntityS1_P7CVectorS3_P9CColPoint9CVector2D");
     if(H("_ZN15CProjectileInfo13AddProjectileEP7CEntity11eWeaponType7CVectorf")) HOOKSYM(VC_AddProjectile, s_hGame, "_ZN15CProjectileInfo13AddProjectileEP7CEntity11eWeaponType7CVectorf");
-    if(H("_ZN10CExplosion12AddExplosionEP7CEntityS1_14eExplosionTypeRK7CVectorjhf")) HOOKSYM(VC_AddExplosion, s_hGame, "_ZN10CExplosion12AddExplosionEP7CEntityS1_14eExplosionTypeRK7CVectorjhf");
+    if(H(MP_EXP_SYM)) HOOKSYM(VC_AddExplosion, s_hGame, MP_EXP_SYM);
     if(H("_ZN12CFireManager9StartFireE7CVectorfh")) HOOKSYM(VC_StartFirePos, s_hGame, "_ZN12CFireManager9StartFireE7CVectorfh");
     if(H("_ZN12CFireManager9StartFireEP7CEntityS1_fh")) HOOKSYM(VC_StartFireEnt, s_hGame, "_ZN12CFireManager9StartFireEP7CEntityS1_fh");
-    logger->Info("Vice City: MP Vice City layer on (%d game functions missing, %d/5 sync hooks), %d missions / %d cutscenes known, %d hospital safe zones",
-                 missing, hooks, g_VCMissionCount, g_VCCutsceneCount, g_MPSafeZoneCountVC);
+    logger->Info(MP_LN ": MP " MP_GNAME " layer on (%d game functions missing, %d/5 sync hooks), %d missions / %d cutscenes known, %d hospital safe zones",
+                 missing, hooks, g_VCMissionCount, g_VCCutsceneCount, MP_ZONE_COUNT);
     return true;
 }
 } // namespace VC

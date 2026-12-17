@@ -1247,6 +1247,7 @@ static void JPatchGuardSetup()
 
 namespace MonetEmbed { void Start(); bool SeparateMoved(); }   // 4.13.32 (src/mp_monet.cpp)
 namespace VC { bool Start(); }           // 4.13.36 (src/vc/vc_layer.cpp)
+namespace G3 { bool Start(); }           // 5.02.86 (src/gta3/g3_layer.cpp: the Vice City layer built for GTA III)
 extern "C" void OnModLoad()
 {
     atexit(MP_QuickExit);          // registered last = runs first, before the static destructors
@@ -1264,6 +1265,12 @@ extern "C" void OnModLoad()
     {   // 4.13.35: the same libMP32.so in GTA Vice City's mods folder (vc-android-sdk / AML for VC): nothing of MP's
         // San Andreas code may run there (other addresses, other classes) - MP stays off and the game runs normally.
         // Vice City servers are separate (mp_server --game vc, REJECT_WRONG_GAME), so SA and VC players never mix.
+        if(aml->GetLib("libR1.so"))
+        {   // 5.02.86: GTA III 1.8 (official War Drum port + AML): the GTA III layer, GTA III servers only
+            logger->Info("GTA III found (libR1.so): starting MP for GTA III (SA code stays off)");
+            if(!G3::Start()) logger->Info("MP for GTA III did not start (see above) - the game runs normally");
+            return;
+        }
         if(aml->GetLib("libGTAVC.so"))
         {   // 4.13.36: the Vice City layer (src/vc/vc_layer.cpp) - its own game code, MP's network, Vice City servers only
             logger->Info("GTA Vice City found (libGTAVC.so): starting MP for Vice City (SA code stays off)");

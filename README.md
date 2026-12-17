@@ -838,6 +838,19 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### GTA III AML 1.2: fullscreen
+- No more side black bar on 18:9 / 19.5:9 / 20:9 phones: `android.max_aspect` and `maxAspectRatio` 3.0, `resizeableActivity`.
+- Draws under the camera cutout and hides the status and navigation bars (`installer/Immersive.java`), again after every swipe and focus change.
+- `inject_aml.py` builds the Small and Full APKs (`--full <obb>`). Same key as 1.1, so it installs as an update and keeps saves.
+
+### MP 5.02.86: GTA III layer (III, SA, VC in one libMP)
+- libMP32.so and libMP64.so now hold three separate game layers: SA (`libGTASA.so`), VC (`libGTAVC.so`) and III (`libR1.so`). Each layer has its own namespace, config, server list and default port, so they can't clash.
+- New `src/gta3/`: the III layer, built from the VC layer source with III data (models, weapons, weather, missions, police stations, hospitals) and III function signatures, all found by symbol name in the real `libR1.so` of GTA III 1.8.
+- III gets a native top bar (`...`, Chat, Mic, ML) drawn with the game's own sprites and fonts, because ImGui doesn't draw on the War Drum engine. Panels: Menu, Servers, Players, Help, MonetLoader info, Mods.
+- MODS button in the GTA III main menu: lists `Android/data/com.rockstar.gta3/mods/` and turns mods on or off (`.so` / `.so.off`, restart to apply).
+- Server: `mp_server 7779 "Name" 100 --game iii` (also `gta3` or `3`). III servers are tagged `iii` and stay out of the SA and VC lists. `run_24_7.sh` starts a Liberty City LAN server on 7779.
+- Version 5.02.86, build 50286. Not tested on a device yet.
+
 ### GTA III AML 1.1: official GTA III 1.8 with AML
 - New `gta3aml/official/`: AML Core 1.4.1 added to the official War Drum GTA III 1.8 APK (`com.rockstar.gta3`, armeabi-v7a). AML loads right after `libR1.so`.
 - Uses the OBB `main.5.com.rockstar.gta3.obb` in `Android/obb/com.rockstar.gta3/`. Mods go in `Android/data/com.rockstar.gta3/mods/`.

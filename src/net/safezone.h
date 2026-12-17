@@ -42,9 +42,19 @@ static const MPSafeZone g_MPSafeZonesVC[] =
     {  -885.2f,  -470.4f, 12.1f, "West Haven Community Healthcare Center" },   // Little Havana
 };
 static const int g_MPSafeZoneCountVC = (int)(sizeof(g_MPSafeZonesVC) / sizeof(g_MPSafeZonesVC[0]));
+
+// 5.02.86: the 3 hospital restart points of GTA III (main.scm 016C restart_if_wasted_at), same rules
+static const MPSafeZone g_MPSafeZonesIII[] =
+{
+    {  1144.3f,  -596.9f, 13.9f, "Portland Hospital" },            // Portland, Saint Mark's
+    {   183.5f,   -17.8f, 16.2f, "Staunton Hospital" },            // Staunton Island, Rockford
+    { -1253.0f,  -138.2f, 57.8f, "Shoreside Hospital" },           // Shoreside Vale, Cochrane Dam
+};
+static const int g_MPSafeZoneCountIII = (int)(sizeof(g_MPSafeZonesIII) / sizeof(g_MPSafeZonesIII[0]));
 inline const MPSafeZone* MP_SafeZoneList(int game, int* count)
 {
     if(game == 1) { *count = g_MPSafeZoneCountVC; return g_MPSafeZonesVC; }   // MP_GAME_VC
+    if(game == 2) { *count = g_MPSafeZoneCountIII; return g_MPSafeZonesIII; } // MP_GAME_III
     *count = g_MPSafeZoneCount; return g_MPSafeZones;
 }
 

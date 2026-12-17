@@ -15,7 +15,7 @@
 //     MIC    (4.13.64: the mic pill - voice chat on / off)  MIC <0 off-server, 1 off, 2 on, 3 talking>  (every second)
 //     PING   (keep-alive every 3 s; the game stops sending 15 s after the last packet)
 //
-// The VICE City LAN server is MP's own server (net/server.cpp) in Vice City mode (SetGame(MP_GAME_VC)): only
+// The VICE City LAN server is MP's own server (net/server.cpp) in Vice City mode (SetGame(MP_GAME_ID)): only
 // Vice City phones can join it, it answers LAN discovery like the San Andreas LAN server, but it is a different
 // server (own port, default 7777, own name "VICE City LAN server", own files vclan_*.txt) - never the SA one.
 #include <sys/socket.h>
@@ -26,8 +26,17 @@
 #include <errno.h>
 
 #define VC_OVERLAY_PORT 47790
+#ifdef MP_G3
+#define VC_LAN_DEFAULT_PORT 7779                         // 5.02.86: GTA III (the 24/7 GTA III server port)
+#define VC_LAN_DEFAULT_NAME "Liberty City LAN server"
+#define VC_LAN_TAG          MP_GAME_III_TAG
+#define VC_LAN_DESC         "GTA III LAN server hosted by a phone"
+#else
 #define VC_LAN_DEFAULT_PORT 7777
 #define VC_LAN_DEFAULT_NAME "VICE City LAN server"
+#define VC_LAN_TAG          MP_GAME_VC_TAG
+#define VC_LAN_DESC         "Vice City LAN server hosted by a phone (VICE Loader)"
+#endif
 
 static int         s_nOvSock = -1;
 static sockaddr_in s_OvPeer;
@@ -61,7 +70,7 @@ static void OvOpen()
     if(bind(s, (sockaddr*)&a, sizeof(a)) != 0) { close(s); return; }
     fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
     s_nOvSock = s;
-    logger->Info("Vice City: VICE Loader bridge on 127.0.0.1:%d", VC_OVERLAY_PORT);
+    logger->Info(MP_LN ": VICE Loader bridge on 127.0.0.1:%d", VC_OVERLAY_PORT);
 }
 
 static void VcLanLog(const char* msg) { logger->Info("[VICE City LAN] %s", msg); }
@@ -77,7 +86,7 @@ static bool StartVcLan(const char* name, int port, int maxPlayers)
     if(port <= 0 || port > 65535) port = VC_LAN_DEFAULT_PORT;
     if(maxPlayers < 2 || maxPlayers > MP_STD_MAX_PLAYERS) maxPlayers = 100;   // 5.00.04: 100 like the 24/7 server
     if(s_VcLan.IsRunning()) s_VcLan.Stop();
-    s_VcLan.SetGame(MP_GAME_VC);
+    s_VcLan.SetGame(MP_GAME_ID);
     s_VcLan.SetPersistent(true);
     s_VcLan.SetPassword("");
     {
@@ -86,13 +95,13 @@ static bool StartVcLan(const char* name, int port, int maxPlayers)
         snprintf(f, sizeof(f), "%s/vclan_vcmp.ini", s_szDataDir);
         if(!s_VcLan.VcmpLoad(f)) logger->Info("[VICE City LAN] no %s: free roam", f);
     }
-    s_VcLan.SetDetails("", 0, "Freeroam", MP_GAME_VC_TAG ",lan", "Vice City LAN server hosted by a phone (VICE Loader)");
+    s_VcLan.SetDetails("", 0, "Freeroam", VC_LAN_TAG ",lan", VC_LAN_DESC);
     if(!s_VcLan.Start((uint16_t)port, name, VcLanLog, maxPlayers))
     {
-        Chat(0xFF6060FF, "VICE City LAN server: port %d is busy", port);
+        Chat(0xFF6060FF, VC_LAN_DEFAULT_NAME ": port %d is busy", port);
         return false;
     }
-    Chat(0xFF80FF80, "VICE City LAN server \"%s\" is up on port %d (Wi-Fi / hotspot)", name, port);
+    Chat(0xFF80FF80, "LAN server \"%s\" is up on port %d (Wi-Fi / hotspot)", name, port);
     // join it ourselves
     MP_CopyStr(cfg.host, "127.0.0.1", sizeof(cfg.host)); cfg.port = port; cfg.password[0] = 0;
     SaveSettings();
@@ -108,7 +117,7 @@ static void StopVcLan()
     if(s_bVcLanJoin && s_Client.GetState() != NET_DISCONNECTED) s_Client.Disconnect(true);
     DropAll();
     s_VcLan.Stop(); s_bVcLanJoin = false;
-    Chat(0xFFC0C0C0, "VICE City LAN server stopped");
+    Chat(0xFFC0C0C0, VC_LAN_DEFAULT_NAME " stopped");
     VcLanState();
 }
 
@@ -204,6 +213,9 @@ static void OvHandle(char* m, bool fresh)
 
 static void OverlayProcess()
 {
+#ifdef MP_G3
+    return;   // 5.02.86: VICE Loader is a Vice City app: no bridge in GTA III (the in-game top bar is the MP menu)
+#endif
     OvOpen();
     if(s_nOvSock < 0) return;
     for(int k = 0; k < 16; ++k)

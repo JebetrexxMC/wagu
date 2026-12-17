@@ -14,10 +14,10 @@
 // phones refuse servers older than that too (they would let old phones in).
 // 3.10: build 31000. MP_MIN_BUILD stays 30406 and the lobby stays thirtyfox/mp5/: 3.04.6 (no cheats)
 // and 3.10 phones play together on the same servers; only 3.04.5 and older (mp4) stay shut out.
-#define MP_BUILD 50284
+#define MP_BUILD 50286
 #define MP_MIN_BUILD       30406
 #define MP_AUTH_MIN_BUILD  32106   // 3.21.6: servers with the login system refuse older phones (they could not log in)
-#define MP_VERSION_STR     "5.02.85"
+#define MP_VERSION_STR     "5.02.86"
 #define MP_VOICE_BUILD     31100   // 3.11: phones from this build on get voice packets
 #define MP_DOWNLOAD_URL    "mpsamp-open.github.io"   // 4.05.4: new website (mpsamp-open org); jebetrexxmc.github.io/wagu still works as a backup
 #define MP_DEFAULT_HOST    "127.0.0.1"
@@ -436,7 +436,8 @@ struct PktJoin4       { PktJoin3 j3; char adminKey[128 + 1]; };   // 2.37: + adm
 struct PktJoin5       { PktJoin4 j4; uint32_t build; };              // 3.04.6: + mod build (MP_BUILD)
 struct PktJoin6       { PktJoin5 j5; uint8_t flags; uint8_t game; uint8_t pad[2]; };   // 3.39: flags / 4.13.35: game (MP_GAME_*, 0 = SA: older phones)
 // 4.13.35: which game a phone / server runs. SA and VC players never meet: a server takes one game only.
-enum eMPGame : uint8_t { MP_GAME_SA = 0, MP_GAME_VC = 1 };
+enum eMPGame : uint8_t { MP_GAME_SA = 0, MP_GAME_VC = 1, MP_GAME_III = 2 };   // 5.02.86: + GTA III
+#define MP_GAME_III_TAG "iii"   // a GTA III server has this tag first in its list tags
 #define MP_GAME_VC_TAG "vc"   // a Vice City server has this tag first in its list tags   // 3.39: flags 1 = same session, new network path (keep the slot + login)
 #define MP_JOIN_REBIND 1
 // which MP versions an old join packet can come from (they had no build number)

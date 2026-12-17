@@ -1,4 +1,4 @@
-# GTA III AML 1.1 (official 1.8)
+# GTA III AML 1.2 (official 1.8)
 
 The official War Drum GTA III 1.8 APK (`com.rockstar.gta3`, versionCode 10, armeabi-v7a) with AML Core 1.4.1 added.
 
@@ -7,8 +7,16 @@ The official War Drum GTA III 1.8 APK (`com.rockstar.gta3`, versionCode 10, arme
 - `lib/armeabi-v7a/libAML.so` added (built from ThirtyFoxMCx00E1/AndroidModLoader, NDK r30).
 - Re-signed with our own key (the War Drum signature is removed). Nothing else changed.
 
+## Fullscreen (1.2)
+1.1 ran letterboxed on 18:9 / 20:9 phones (black bar at the side) and the navigation bar could stay visible.
+1.2 fixes this:
+- Manifest: `android.max_aspect=3.0`, `android:maxAspectRatio="3.0"` and `resizeableActivity="true"`, so Android no longer caps the game at 16:9.
+- `installer/Immersive.java` (in `classes2.dex`): draws under the camera cutout (`layoutInDisplayCutoutMode`), hides the status and navigation bars (WindowInsetsController on Android 11+, immersive sticky before), and hides them again after a swipe.
+- Called from `GTA3.onCreate` and from `NvEventQueueActivity.hideSystemUI`, which the game calls on every focus change.
+The game renders at the full surface size, so the picture fills the whole screen at any aspect ratio.
+
 ## Full APK (APK + OBB, no file manager needed)
-`GTA3.1.8.AML1.4.1.Full.apk` (about 1.3 GB) has the OBB inside. On first start a setup screen
+`GTA3.1.8.AML1.2.Full.apk` (about 1.3 GB) has the OBB inside. On first start a setup screen
 (`installer/ObbSetup.java`) copies it to `Android/obb/com.rockstar.gta3/` with a progress bar, then starts the game.
 The app writes its own OBB folder, so this works on Android 11 to 14 without ZArchiver. Needs about 1.4 GB free on top of the APK.
 Same signing key as the small APK.
@@ -16,7 +24,7 @@ Same signing key as the small APK.
 ## Install (small APK)
 1. Back up saves: `Android/data/com.rockstar.gta3/files/` (gta3sf*.b).
 2. Uninstall the original GTA III (signature differs).
-3. Install `GTA3.1.8.AML1.4.1.apk`.
+3. Install `GTA3.1.8.AML1.2.apk`.
 4. Put the OBB at `Internal storage/Android/obb/com.rockstar.gta3/main.5.com.rockstar.gta3.obb`.
 5. Start the game once. AML creates `Android/data/com.rockstar.gta3/mods/`. Put mods there.
 
@@ -25,6 +33,7 @@ Without the OBB the game tries the Play download and license check, which fail o
 ## Notes
 - 32-bit only. Phones with no 32-bit support (Pixel 7 and newer, some 2024+ phones) can't run it.
 - Mods must target `libR1.so`. See `mods/README.txt`.
-- Rebuild: `inject_aml.py` (small APK). The Full APK also adds `installer/ObbSetup.java` as `classes2.dex`, makes it the launcher activity, and stores the OBB at `assets/gta3aml/`.
+- Rebuild: `inject_aml.py <apk> <libAML.so> <out.apk> [--full <obb>]`. It adds the AML load, the fullscreen patch, `classes2.dex` (`installer/*.java`, needs javac, d8 and ANDROID_JAR), and with `--full` makes ObbSetup the launcher and stores the OBB at `assets/gta3aml/`.
+- Updating from 1.1 keeps saves (same key).
 - The icon and name are the original War Drum ones.
 - Test mod: `mods/libGTA3Starter.so`, see `mods/GTA3Starter.md`.

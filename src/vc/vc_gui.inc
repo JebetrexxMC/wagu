@@ -79,7 +79,7 @@ static void MapTouch(int& x, int& y)
     {
         int dw = 0, dh = 0; aml->GetDisplaySize(&dw, &dh);
         if(dw < dh) { int t = dw; dw = dh; dh = t; }
-        if(dw > rw && dh > rh) { s_bScaleTouch = true; s_fTouchSX = (float)rw / dw; s_fTouchSY = (float)rh / dh; logger->Info("Vice City: touch scaling %dx%d -> %dx%d", dw, dh, rw, rh); }
+        if(dw > rw && dh > rh) { s_bScaleTouch = true; s_fTouchSX = (float)rw / dw; s_fTouchSY = (float)rh / dh; logger->Info(MP_LN ": touch scaling %dx%d -> %dx%d", dw, dh, rw, rh); }
     }
     if(s_bScaleTouch) { x = (int)(x * s_fTouchSX); y = (int)(y * s_fTouchSY); }
 }
@@ -198,7 +198,7 @@ static void VoiceMicToggle()
     if(!Voice::Available()) { Chat(0xFF6060FF, "Voice chat is not available on this phone (%s).", Voice::LastError()); return; }
     if(Voice::MicPermission() == Voice::PERM_ASK && !s_bMicAsked) { s_bMicAsked = true; Voice::RequestMicPermission(); Chat(0xFF60E0FF, "Allow the microphone, then tap the mic again."); return; }
     if(!Voice::StartMic((uint8_t)s_nMyId)) { Chat(0xFF6060FF, "Could not turn on the microphone: %s.", Voice::LastError()); return; }
-    if(Voice::UsingHelper()) { Chat(0xFFC0C0C0, "*** Vice City can't use the microphone itself, the MP Voice app does it for you (install MP-Voice.apk from the MP package)."); Voice::OpenHelperApp(); return; }
+    if(Voice::UsingHelper()) { Chat(0xFFC0C0C0, "*** " MP_GNAME " can't use the microphone itself, the MP Voice app does it for you (install MP-Voice.apk from the MP package)."); Voice::OpenHelperApp(); return; }
     Chat(0xFF80FF80, "*** Microphone on: players near you hear you (louder up close, nothing past %d m).", (int)MP_VOICE_RANGE);
 }
 static void VoiceProcess()
@@ -256,9 +256,9 @@ static void LoadVcServers()
 {
     if(s_bListLoaded) return;
     s_bListLoaded = true;
-    char path[640]; snprintf(path, sizeof(path), "%s/vc_servers.txt", s_szDataDir);   // Vice City servers only (not the SA list)
+    char path[640]; snprintf(path, sizeof(path), "%s/" MP_LIST_FILE, s_szDataDir);   // Vice City servers only (not the SA list)
     ServerList::Load(path);
-    if(cfg.host[0] && ServerList::FindByHostPort(cfg.host, cfg.port) < 0) { ServerList::Add("My Vice City server", cfg.host, cfg.port, 0, cfg.password); ServerList::Save(); }
+    if(cfg.host[0] && ServerList::FindByHostPort(cfg.host, cfg.port) < 0) { ServerList::Add(MP_MY_SERVER, cfg.host, cfg.port, 0, cfg.password); ServerList::Save(); }
     ServerList::Refresh();
 }
 static void LTitle(ImDrawList* dl, ImVec2 wp, ImVec2 ws, float titleH, bool* open)
@@ -268,7 +268,7 @@ static void LTitle(ImDrawList* dl, ImVec2 wp, ImVec2 ws, float titleH, bool* ope
     dl->AddText(UI::Font(), ImGui::GetFontSize() * 1.25f, ImVec2(tx, ty), IM_COL32_WHITE, "PLAY");
     float px = tx + ImGui::CalcTextSize("PLAY").x * 1.25f + UI::S(22);
     float ty2 = wp.y + (titleH - ImGui::GetTextLineHeight()) * 0.5f;
-    dl->AddText(ImVec2(px, ty2), MPKit::Dim(), "MP Launcher  v" MP_VERSION_STR "  -  GTA Vice City");
+    dl->AddText(ImVec2(px, ty2), MPKit::Dim(), "MP Launcher  v" MP_VERSION_STR "  -  " MP_GNAME_FULL "");
     ImGui::SetCursorScreenPos(ImVec2(wp.x + ws.x - titleH - UI::S(6), wp.y));
     if(MPKit::ToolButton("close", MPKit::IC_CLOSE, nullptr, titleH)) *open = false;
     dl->AddLine(ImVec2(wp.x, wp.y + titleH), ImVec2(wp.x + ws.x, wp.y + titleH), MPKit::Line(), UI::S(1));
@@ -312,32 +312,32 @@ static void LServers(float W, float H)
         dl->AddText(ImVec2(a.x + cPl, ty), tc, b);
         if(e->online) snprintf(b, sizeof(b), "%d", e->ping); else snprintf(b, sizeof(b), "-");
         dl->AddText(ImVec2(a.x + cPing, ty), tc, b);
-        dl->AddText(ImVec2(a.x + cMode, ty), sel ? tc : MPKit::Dim(), e->liveMode[0] ? e->liveMode : (e->mode[0] ? e->mode : "Vice City"));
+        dl->AddText(ImVec2(a.x + cMode, ty), sel ? tc : MPKit::Dim(), e->liveMode[0] ? e->liveMode : (e->mode[0] ? e->mode : "" MP_GNAME ""));
         ImGui::PopID();
     }
-    if(!n) ImGui::TextDisabled("No Vice City servers yet. Add one in + Add server (mp_server --game vc).");
+    if(!n) ImGui::TextDisabled("No " MP_GNAME " servers yet. Add one in + Add server (mp_server --game " MP_GARG ").");
     ImGui::EndChild();
 }
 // 4.13.63: VICE City LAN server - a separate Vice City server hosted by this phone (vc_overlay.inc)
 static void LLan(float W)
 {
-    MPKit::GroupLabel("VICE CITY LAN SERVER");
-    ImGui::TextWrapped("Hosts a Vice City server on this phone for friends on the same Wi-Fi or hotspot. It is a different "
-                       "server from the San Andreas LAN server: Vice City phones only, port %d, its own players and files.", VC_LAN_DEFAULT_PORT);
+    MPKit::GroupLabel("" MP_GNAME_UP " LAN SERVER");
+    ImGui::TextWrapped("Hosts a " MP_GNAME " server on this phone for friends on the same Wi-Fi or hotspot. It is a different "
+                       "server from the San Andreas LAN server: " MP_GNAME " phones only, port %d, its own players and files.", VC_LAN_DEFAULT_PORT);
     const float bh = UI::S(70);
     char l[160];
     if(s_VcLan.IsRunning())
     {
         snprintf(l, sizeof(l), "%s  -  port %d  -  %d / %d players", s_VcLan.GetName(), (int)s_VcLan.GetPort(), s_VcLan.GetPlayerCount(), s_VcLan.GetMaxPlayers());
         MPKit::Btn("lst", l, W, bh, 4);
-        if(MPKit::Btn("lstop", "STOP THE VICE CITY LAN SERVER", W, bh, 3, true, MPKit::IC_STOP)) StopVcLan();
+        if(MPKit::Btn("lstop", "STOP THE " VC_LAN_DEFAULT_NAME, W, bh, 3, true, MPKit::IC_STOP)) StopVcLan();
     }
-    else if(MPKit::Btn("lgo", "START VICE CITY LAN SERVER", W, bh, 1, true, MPKit::IC_PLAY)) StartVcLan(VC_LAN_DEFAULT_NAME, VC_LAN_DEFAULT_PORT, 100);
+    else if(MPKit::Btn("lgo", "START " VC_LAN_DEFAULT_NAME, W, bh, 1, true, MPKit::IC_PLAY)) StartVcLan(VC_LAN_DEFAULT_NAME, VC_LAN_DEFAULT_PORT, 100);
 }
 static void LAdd(float W)
 {
-    MPKit::GroupLabel("ADD A VICE CITY SERVER");
-    ImGui::TextWrapped("Vice City phones join Vice City servers only (mp_server --game vc). San Andreas servers refuse Vice City players.");
+    MPKit::GroupLabel("ADD A " MP_GNAME_UP " SERVER");
+    ImGui::TextWrapped("" MP_GNAME " phones join " MP_GNAME " servers only (mp_server --game " MP_GARG "). San Andreas servers refuse " MP_GNAME " players.");
     const float bh = UI::S(70);
     char l[160];
     snprintf(l, sizeof(l), "Address:  %s", s_szAddHost[0] ? s_szAddHost : "(tap to type)");
@@ -431,7 +431,7 @@ static void RenderVcLauncher(void* openPtr)
     const float sideW = ImMax(UI::S(300), ws.x * 0.17f);
     {   // toolbar: page name ............ refresh  help
         const float y = wp.y + titleH + (tbH - btnH) * 0.5f, x = wp.x + UI::S(10) + sideW + UI::S(18);
-        static const char* kNames[] = { "Vice City servers", "Add server", "Settings", "About" };
+        static const char* kNames[] = { "" MP_GNAME " servers", "Add server", "Settings", "About" };
         dl->AddText(ImVec2(x, y + (btnH - ImGui::GetTextLineHeight()) * 0.5f), IM_COL32_WHITE, kNames[s_nVTab]);
         ImGui::SetCursorScreenPos(ImVec2(wp.x + ws.x - pad - btnH * 2 - UI::S(6), y));
         if(MPKit::ToolButton("refresh", MPKit::IC_REFRESH, nullptr, btnH)) ServerList::Refresh();
@@ -447,7 +447,7 @@ static void RenderVcLauncher(void* openPtr)
         MPKit::GroupLabel("SERVERS");
         if(MPKit::SideItem("srv", MPKit::IC_GLOBE, "Internet", s_nVTab == VT_SERVERS, iw, ih)) s_nVTab = VT_SERVERS;
         if(MPKit::SideItem("add", MPKit::IC_PLUS, "Add server", s_nVTab == VT_ADD, iw, ih)) s_nVTab = VT_ADD;
-        if(MPKit::SideItem("lan", MPKit::IC_BOX, "VICE City LAN", s_nVTab == VT_LAN, iw, ih)) s_nVTab = VT_LAN;
+        if(MPKit::SideItem("lan", MPKit::IC_BOX, "" MP_GNAME_LAN "", s_nVTab == VT_LAN, iw, ih)) s_nVTab = VT_LAN;
         MPKit::GroupLabel("PLAYERS");
         if(MPKit::SideItem("pl", MPKit::IC_USERS, "Player list", false, iw, ih)) FloatMenu::OpenPage(FloatMenu::PAGE_PLAYERS);
         MPKit::GroupLabel("SETTINGS");
@@ -555,7 +555,7 @@ static void PagePlayers(void* openPtr)
         const ImVec4 c = Abgr(r.color ? r.color : 0xFFFFFFFF);
         row(i, nm.c_str(), ImGui::ColorConvertFloat4ToU32(c), r.score, r.ping, s_bVoiceInit && Voice::IsSpeaking(i), s_bVoiceMuted[i], ++n);
     }
-    if(!n) ImGui::TextDisabled("Not connected. ... > Server > pick a Vice City server > CONNECT.");
+    if(!n) ImGui::TextDisabled("Not connected. ... > Server > pick a " MP_GNAME " server > CONNECT.");
     ImGui::EndChild();
     ImGui::Separator();
     const int i = s_nListSel;
@@ -579,14 +579,14 @@ static void PageHelp(void* openPtr)
     ImGui::SetNextWindowPos(ImVec2(ds.x * 0.5f, ds.y * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(ds.x * 0.50f, ds.y * 0.72f), ImGuiCond_FirstUseEver);
     if(!ImGui::Begin("Help##MPHelp", open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) { ImGui::End(); return; }
-    ImGui::TextUnformatted("MP " MP_VERSION_STR " - multiplayer for GTA Vice City");
+    ImGui::TextUnformatted("MP " MP_VERSION_STR " - multiplayer for " MP_GNAME_FULL "");
     ImGui::Separator();
     ImGui::TextWrapped("Top bar: the dots open Help, Server and Player list. The chat icon opens the keyboard (type / for the server's commands). The mic is voice chat. The moon is MonetLoader. Drag the bar to move it.");
-    ImGui::TextWrapped("Server: the MP Launcher. Pick a Vice City server (tap it, tap it again or CONNECT), add your own in + Add server, change your nickname at the bottom, Settings and About on the left.");
+    ImGui::TextWrapped("Server: the MP Launcher. Pick a " MP_GNAME " server (tap it, tap it again or CONNECT), add your own in + Add server, change your nickname at the bottom, Settings and About on the left.");
     ImGui::TextWrapped("Player list: everybody on the server with score and ping. Tap a player to mute their voice.");
     ImGui::TextWrapped("Server dialogs (lists, messages) open as windows: tap a row, then the button. Class servers (VC:MP style) show the class list when you join - or Player list > Choose class.");
     ImGui::Separator();
-    ImGui::TextWrapped("Vice City servers: mp_server --game vc. San Andreas servers do not take Vice City players (and the other way round).");
+    ImGui::TextWrapped("" MP_GNAME " servers: mp_server --game " MP_GARG ". San Andreas servers do not take " MP_GNAME " players (and the other way round).");
     ImGui::TextDisabled("Website: mpsamp-open.github.io");
     ImGui::End();
 }
@@ -602,8 +602,8 @@ static void PageMonet(void* openPtr)
     if(h) ImGui::TextColored(ImVec4(0.5f, 1, 0.5f, 1), "MonetLoader is running");
     else
     {
-        ImGui::TextColored(ImVec4(1, 0.75f, 0.4f, 1), "MonetLoader is not running in Vice City");
-        ImGui::TextWrapped("MonetLoader's Lua API (moonloader, sampfuncs, SA-MP events) is built on GTA San Andreas' memory and opcodes, so MP starts it in San Andreas only. Vice City scripts would crash the game with it.");
+        ImGui::TextColored(ImVec4(1, 0.75f, 0.4f, 1), "MonetLoader is not running in " MP_GNAME "");
+        ImGui::TextWrapped("MonetLoader's Lua API (moonloader, sampfuncs, SA-MP events) is built on GTA San Andreas' memory and opcodes, so MP starts it in San Andreas only. " MP_GNAME " scripts would crash the game with it.");
         ImGui::TextWrapped("Scripts folder (San Andreas): files/TYFMC/MP/moonloader  (.lua / .luac)");
     }
     ImGui::End();
@@ -711,20 +711,20 @@ static bool VcFontTexture()
     *(void**)&rCreate = (void*)aml->GetSym(s_hGame, "_Z14RwRasterCreateiiii");
     *(void**)&rLock   = (void*)aml->GetSym(s_hGame, "_Z12RwRasterLockP8RwRasterhi");
     *(void**)&rUnlock = (void*)aml->GetSym(s_hGame, "_Z14RwRasterUnlockP8RwRaster");
-    if(!rCreate || !rLock || !rUnlock) { logger->Info("Vice City: no RwRasterLock - the font texture uses RwImage"); return false; }
+    if(!rCreate || !rLock || !rUnlock) { logger->Info(MP_LN ": no RwRasterLock - the font texture uses RwImage"); return false; }
     ImGuiIO& io = ImGui::GetIO();
     unsigned char* px = nullptr; int w = 0, h = 0, bpp = 0;
     io.Fonts->GetTexDataAsRGBA32(&px, &w, &h, &bpp);
     if(!px || w <= 0 || h <= 0) return false;
     ::RwRaster* r = rCreate(w, h, 32, 4);
-    if(!r) { logger->Error("Vice City: RwRasterCreate(%d, %d) failed", w, h); return false; }
+    if(!r) { logger->Error(MP_LN ": RwRasterCreate(%d, %d) failed", w, h); return false; }
     unsigned char* dst = rLock(r, 0, 1);
-    if(!dst) { logger->Error("Vice City: RwRasterLock failed"); return false; }   // (the raster is left; it is small)
+    if(!dst) { logger->Error(MP_LN ": RwRasterLock failed"); return false; }   // (the raster is left; it is small)
     memcpy(dst, px, (size_t)w * h * 4);
     rUnlock(r);
     ::g_FontRaster = r;
     io.Fonts->TexID = (ImTextureID)r;
-    logger->Info("Vice City: ImGui font texture %dx%d (raster lock)", w, h);
+    logger->Info(MP_LN ": ImGui font texture %dx%d (raster lock)", w, h);
     return true;
 }
 
@@ -737,7 +737,7 @@ static bool GuiInit(float sw, float sh)
         "_Z14RwRasterCreateiiii",   // 4.13.55: the RwImage functions are only needed by the fallback texture path
     };
     for(const char* n : kNeed)
-        if(!aml->GetSym(s_hGame, n)) { logger->Error("Vice City: %s not found - the MP menu stays in the chat", n); return false; }
+        if(!aml->GetSym(s_hGame, n)) { logger->Error(MP_LN ": %s not found - the MP menu stays in the chat", n); return false; }
     if(!pGameHandle) pGameHandle = s_hGame;   // San Andreas is not loaded here: the RW pointers come from libGTAVC.so
     InitRenderWareFunctions();
     nearScreenZ   = (float*)aml->GetSym(s_hGame, "_ZN9CSprite2d11NearScreenZE");
@@ -773,7 +773,7 @@ static bool GuiInit(float sw, float sh)
     FloatMenu::ApplyStyle();
     if(!VcFontTexture() && !ImGui_ImplRenderWare_CreateDeviceObjects())
     {
-        logger->Error("Vice City: the ImGui font texture failed - the MP menu stays in the chat");
+        logger->Error(MP_LN ": the ImGui font texture failed - the MP menu stays in the chat");
         ImGui::DestroyContext(); return false;
     }
     // the San Andreas top bar:  [ ... ][ chat ][ mic ][ moon ]   ... = Help / Server (launcher) / Player list
@@ -786,7 +786,7 @@ static bool GuiInit(float sw, float sh)
     FloatMenu::SetPage(FloatMenu::PAGE_MONET, PageMonet);
     FloatMenu::SetServerPageRenderer(RenderVcLauncher);
     if(aml->GetSym(s_hGame, "_Z14AND_TouchEventiiii")) { HOOKSYM(VC_AND_TouchEvent, s_hGame, "_Z14AND_TouchEventiiii"); s_bTouchHooked = true; }
-    logger->Info("Vice City: San Andreas MP interface ready (%.0fx%.0f, scissor %s, touch %s)", sw, sh, SetScissorRect ? "yes" : "no", s_bTouchHooked ? "hook" : "polled");
+    logger->Info(MP_LN ": San Andreas MP interface ready (%.0fx%.0f, scissor %s, touch %s)", sw, sh, SetScissorRect ? "yes" : "no", s_bTouchHooked ? "hook" : "polled");
     s_bGuiReady.store(true);
     return true;
 }
@@ -811,7 +811,7 @@ static bool GuiFrame(float sw, float sh, bool online)
     PollTouchFallback();
     DrainTouches();
     ImGui_ImplRenderWare_NewFrame();
-    if(!io.Fonts->TexID) { logger->Error("Vice City: no ImGui font texture - back to the chat menu"); s_bGuiOk = false; s_bGuiReady.store(false); return false; }
+    if(!io.Fonts->TexID) { logger->Error(MP_LN ": no ImGui font texture - back to the chat menu"); s_bGuiOk = false; s_bGuiReady.store(false); return false; }
     if(s_bScoreboard) { s_bScoreboard = false; FloatMenu::OpenPage(FloatMenu::PAGE_PLAYERS); }   // old toggles -> the Player list
     if(s_bGuiMenu) { s_bGuiMenu = false; FloatMenu::OpenPage(FloatMenu::PAGE_SERVER); }          // [MP] -> the launcher
     ImGui::NewFrame();
@@ -822,7 +822,7 @@ static bool GuiFrame(float sw, float sh, bool online)
     ImDrawData* dd = ImGui::GetDrawData();
     ImGui_ImplRenderWare_RenderDrawData(dd);
     static int s_nLogged = 0;
-    if(s_nLogged < 3 && dd) { ++s_nLogged; logger->Info("Vice City: ImGui frame %d: %d lists, %d vertices, display %.0fx%.0f, near z %.3f", s_nLogged, dd->CmdListsCount, dd->TotalVtxCount, sw, sh, nearScreenZ ? *nearScreenZ : -1.f); }
+    if(s_nLogged < 3 && dd) { ++s_nLogged; logger->Info(MP_LN ": ImGui frame %d: %d lists, %d vertices, display %.0fx%.0f, near z %.3f", s_nLogged, dd->CmdListsCount, dd->TotalVtxCount, sw, sh, nearScreenZ ? *nearScreenZ : -1.f); }
     PublishHits();
     return true;
 }
