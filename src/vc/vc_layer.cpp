@@ -1539,6 +1539,27 @@ static void SendMySync(uint64_t now)
     }
     else if(hp > 0) { if(s_bDead && s_nMyClass >= 0) s_nRespawnAt = now + 1500; s_bDead = false; }   // 4.13.40: back at the class spawn
     if(s_bDead) p.d.flags |= SYNC_DEAD;
+    {   // 5.02.95: missions, cutscenes and scripted scenes go IN the sync itself. Before, only PKT_STATUS said so (a
+        // separate packet, sent after the sync): the cutscene's jump of the player reached the server first and the
+        // anti-cheat read it as a teleport -> kicked (3 kicks = banned -> "Join refused"). The jump back at the end
+        // of a cutscene / mission and the script moves of semi cutscenes get 6 s of SYNC_SCENE too.
+        static float s_lastPos[3] = {0, 0, 0}; static bool s_hasLast = false;
+        static uint64_t s_sceneUntil = 0, s_lastFreeJump = 0; static uint8_t s_lastSt = 0;
+        uint8_t st = 0;
+        if(pOnMissionFlag && pScriptSpace && *pOnMissionFlag > 0 && *pOnMissionFlag < 0x100000 && *(int*)(pScriptSpace + *pOnMissionFlag)) st |= STATUS_MISSION;
+        if(pCutsceneRunning && *pCutsceneRunning) st |= STATUS_CUTSCENE;
+        if(st != s_lastSt) { s_sceneUntil = now + 6000; s_lastSt = st; }
+        const float dx = pos[0] - s_lastPos[0], dy = pos[1] - s_lastPos[1];
+        if(s_hasLast && dx * dx + dy * dy > 40.f * 40.f)
+        {   // the game moved us far in one step: on a mission / cutscene always a scene; outside one only now and
+            // then (busted, a script warp) so it is no free teleport
+            if(st || now < s_sceneUntil || now - s_lastFreeJump > 45000) { if(!st) s_lastFreeJump = now; s_sceneUntil = now + 6000; }
+        }
+        memcpy(s_lastPos, pos, sizeof(s_lastPos)); s_hasLast = true;
+        if(st & STATUS_MISSION) p.d.flags |= SYNC_MISSION;
+        if(st & STATUS_CUTSCENE) p.d.flags |= SYNC_CUTSCENE;
+        if(!st && now < s_sceneUntil) p.d.flags |= SYNC_SCENE;
+    }
     if(s_nMyChar >= 0 && Cmd(OP_IS_CHAR_DUCKING, "i", s_nMyChar)) p.d.flags |= SYNC_DUCKING;
     if(s_nMyChar >= 0 && Cmd(OP_IS_CHAR_SHOOTING, "i", s_nMyChar)) p.d.flags |= SYNC_SHOOTING;
     void* car = FindPlayerVehicle ? FindPlayerVehicle() : nullptr;

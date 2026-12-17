@@ -15,7 +15,8 @@ import java.io.InputStream;
 
 /** The launcher of both GTA III AML APKs (1.3).
  *  Full APK, first run: copies the OBB bundled in the APK to Android/obb/com.rockstar.gta3/, then starts the game.
- *  Small APK (no OBB inside): starts the game right away (the OBB is copied by hand, see the README).
+ *  Small APK (no OBB inside), 1.3.8: downloads the OBB from GitHub (release gta3-data) into Android/obb/com.rockstar.gta3/
+ *  with a progress bar; a stopped download goes on where it stopped (HTTP Range on the .part file).
  *  Every start: installs the mods bundled at assets/gta3aml/mods/ (libGTA3Starter.so, libMP32.so) into
  *  Android/data/com.rockstar.gta3/mods/ (AML's mods folder). A mod the user turned off (name.so.off) is left alone.
  *  A mod deleted on purpose stays deleted until the APK brings a different build of it (mods/.gta3aml_installed
@@ -24,6 +25,7 @@ public class ObbSetup extends Activity {
     static final String NAME = "main.5.com.rockstar.gta3.obb";
     static final long SIZE = 1304295404L;
     static final String ASSET = "gta3aml/" + NAME;
+    static final String URL = "https://github.com/JebetrexxMC/wagu/releases/download/gta3-data/" + NAME;
     TextView text;
     ProgressBar bar;
 
@@ -34,7 +36,7 @@ public class ObbSetup extends Activity {
         File dir = getObbDir();
         final File obb = new File(dir, NAME);
         if (obb.isFile() && obb.length() == SIZE) { startGame(); return; }
-        if (!hasBundledObb()) { startGame(); return; }   // 1.3: the small APK
+        final boolean bundled = hasBundledObb();   // false = the small APK: download it from GitHub
 
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
@@ -45,7 +47,7 @@ public class ObbSetup extends Activity {
         text.setTextColor(Color.WHITE);
         text.setTextSize(18);
         text.setGravity(Gravity.CENTER);
-        text.setText("GTA III AML\nInstalling game data (first start only)...");
+        text.setText(bundled ? "GTA III AML\nInstalling game data (first start only)..." : "GTA III AML\nDownloading OBB from GitHub (first start only)...\nConnecting...");
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(1000);
         l.addView(text);
@@ -54,11 +56,12 @@ public class ObbSetup extends Activity {
 
         dir.mkdirs();
         long free = new StatFs(dir.getAbsolutePath()).getAvailableBytes();
-        if (free < SIZE + 50L * 1024 * 1024) {
+        long have = new File(obb.getPath() + ".part").length();
+        if (free < SIZE - have + 50L * 1024 * 1024) {
             text.setText("Not enough free space.\nNeed about 1.4 GB free, have " + (free / (1024 * 1024)) + " MB.\nFree some space and open the game again.");
             return;
         }
-        new Thread(new Runnable() { public void run() { copy(obb); } }).start();
+        new Thread(new Runnable() { public void run() { if (bundled) copy(obb); else download(obb); } }).start();
     }
 
     void copy(File obb) {
@@ -86,6 +89,66 @@ public class ObbSetup extends Activity {
         if (tmp.length() != SIZE || !tmp.renameTo(obb)) {
             tmp.delete();
             runOnUiThread(new Runnable() { public void run() { text.setText("Copy failed (size check). Open the game again to retry."); } });
+            return;
+        }
+        runOnUiThread(new Runnable() { public void run() { startGame(); } });
+    }
+
+    void ui(final String t, final int p) {
+        runOnUiThread(new Runnable() { public void run() { if (p >= 0) bar.setProgress(p); text.setText(t); } });
+    }
+
+    /** 1.3.8: the small APK. Downloads the OBB from GitHub, resumes a stopped download, retries by itself. */
+    void download(File obb) {
+        File tmp = new File(obb.getPath() + ".part");
+        int tries = 0;
+        while (true) {
+            long done = tmp.isFile() ? tmp.length() : 0;
+            if (done > SIZE) { tmp.delete(); done = 0; }
+            if (done == SIZE) break;
+            java.net.HttpURLConnection c = null;
+            try {
+                java.net.URL u = new java.net.URL(URL);
+                for (int hop = 0; hop < 6; ++hop) {   // github.com -> objects.githubusercontent.com (https -> https)
+                    c = (java.net.HttpURLConnection) u.openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(15000); c.setReadTimeout(30000);
+                    c.setRequestProperty("User-Agent", "GTA3AML");
+                    if (done > 0) c.setRequestProperty("Range", "bytes=" + done + "-");
+                    int code = c.getResponseCode();
+                    if (code / 100 == 3) { String loc = c.getHeaderField("Location"); c.disconnect(); c = null; if (loc == null) break; u = new java.net.URL(u, loc); continue; }
+                    break;
+                }
+                if (c == null) throw new java.io.IOException("no download link");
+                int code = c.getResponseCode();
+                if (code == 200 && done > 0) { done = 0; }   // the server sent the whole file: start again
+                else if (code != 200 && code != 206) throw new java.io.IOException("HTTP " + code);
+                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(tmp, done > 0)) {
+                    byte[] buf = new byte[1 << 16];
+                    long t0 = System.currentTimeMillis(), d0 = done, lastUi = 0; int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        done += n;
+                        long now = System.currentTimeMillis();
+                        if (now - lastUi > 250) {
+                            lastUi = now;
+                            long kbs = (done - d0) / Math.max(1, (now - t0)) ;   // bytes per ms = KB/s
+                            ui("GTA III AML\nDownloading OBB from GitHub (first start only)...\n" + (done >> 20) + " / " + (SIZE >> 20) + " MB  (" + kbs + " KB/s)\nKeep the app open. Wi-Fi is best.", (int) (done * 1000 / SIZE));
+                        }
+                    }
+                    out.getFD().sync();
+                }
+                tries = 0;
+            } catch (Exception e) {
+                ++tries;
+                final long mb = (tmp.length() >> 20);
+                ui("GTA III AML\nDownload stopped (" + e.getMessage() + ").\n" + mb + " / " + (SIZE >> 20) + " MB kept.\nTrying again in 5 s... Turn on Wi-Fi or mobile data.", -1);
+                try { Thread.sleep(5000); } catch (InterruptedException ie) { return; }
+            } finally { if (c != null) c.disconnect(); }
+        }
+        if (tmp.length() != SIZE || !tmp.renameTo(obb)) {
+            tmp.delete();
+            ui("Download failed (size check). Open the game again to retry.", -1);
             return;
         }
         runOnUiThread(new Runnable() { public void run() { startGame(); } });

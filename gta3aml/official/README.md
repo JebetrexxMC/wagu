@@ -32,10 +32,10 @@ Same signing key as the small APK.
 1. Back up saves: `Android/data/com.rockstar.gta3/files/` (gta3sf*.b).
 2. Uninstall the original GTA III (signature differs).
 3. Install `GTA3.1.8.AML1.2.apk`.
-4. Put the OBB at `Internal storage/Android/obb/com.rockstar.gta3/main.5.com.rockstar.gta3.obb`.
+4. Start it with Wi-Fi or mobile data on: when the OBB is missing the setup screen shows "Downloading OBB from GitHub" and gets `main.5.com.rockstar.gta3.obb` (1.3 GB) from https://github.com/JebetrexxMC/wagu/releases/tag/gta3-data into `Android/obb/com.rockstar.gta3/` (resumes after a lost connection). You can also put it there by hand.
 5. Start the game once. AML creates `Android/data/com.rockstar.gta3/mods/`. Put mods there.
 
-Without the OBB the game tries the Play download and license check, which fail on a re-signed APK.
+The download runs before the game, because without the OBB the game tries the Play download and license check, which fail on a re-signed APK.
 
 ## Notes
 - 32-bit only. Phones with no 32-bit support (Pixel 7 and newer, some 2024+ phones) can't run it.

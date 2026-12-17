@@ -1403,6 +1403,7 @@ void MPServer::Handle(const sockaddr_in& from, const uint8_t* data, int len)
                 Log("%s ended a mission", s.name);
                 char t[64]; snprintf(t, sizeof(t), "is out of the mission%s%s", s.mission[0] ? " " : "", s.mission); FeedEv(slot, "mission", t);   // 5.02.81
             }
+            if(s.status != p.state) AcGrace(slot, 6000);   // 5.02.95: a cutscene / mission starts or ends: the game moves the player
             s.status = p.state; memcpy(s.mission, p.mission, sizeof(s.mission));
             Broadcast(&p, sizeof(p), slot);
             break;
