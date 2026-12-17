@@ -842,6 +842,8 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 - New `gta3aml/official/`: AML Core 1.4.1 added to the official War Drum GTA III 1.8 APK (`com.rockstar.gta3`, armeabi-v7a). AML loads right after `libR1.so`.
 - Uses the OBB `main.5.com.rockstar.gta3.obb` in `Android/obb/com.rockstar.gta3/`. Mods go in `Android/data/com.rockstar.gta3/mods/`.
 - `inject_aml.py` rebuilds it. `mods/` holds mods for this build (32-bit, `libR1.so`).
+- Full APK `GTA3.1.8.AML1.4.1.Full.apk`: OBB inside, and a first-run setup screen copies it into `Android/obb/com.rockstar.gta3/`. No ZArchiver needed on Android 13.
+- Test mod `mods/libGTA3Starter.so`: shows "AML is working" in game, plus an optional Never Wanted toggle.
 - The apkvision 1.10.106 APK was not used: it has hidden encrypted network code and a native protector that can't be removed safely.
 - Not tested on a device yet.
 
