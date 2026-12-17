@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="research/title.png" alt="SA VC Multiplayer" width="720">
+  <img src="research/title.png" alt="SA VC III Multiplayer" width="720">
 </p>
 
 # Multiplayer for GTA San Andreas and GTA Vice City Mobile
@@ -837,6 +837,12 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 - Test: `test/sampgate_test.cpp` (against a real omp-server 1.6.7), Docker: [docker/README.md](docker/README.md).
 
 ## Changelog
+
+### GTA III AML 1.3.5 + MP 5.02.92: GTA III gold titles, SA / VC / III title, plain social preview
+- New GTA III titles: `assets/MP/title3.png` and `assets/MP/title_logo_connected3.png` ("Liberty City" over "MULTIPLAYER" in gold yellow, the GTA III colour). GTA III shows `title3.png` while joining and `title_logo_connected3.png` for 7 s after joining (Vice City keeps `title2.png` / `title_logo_connected2.png`). The GTA III mod writes both to `files/TYFMC/MP` by itself when they are missing.
+- The repo title (`research/title.png`) shows all three games: SA, VC and a gold III over a three-colour MULTIPLAYER.
+- New social preview (`.github/social-preview.png`, `docs/social-preview.png`): plain dark background, just the MP symbol (no tile, outline, glow or bars) and plain text, now naming GTA III too.
+- The full package `MP-5.02.92-full.zip` has the two new titles in `assets/MP/`.
 
 ### GTA III AML 1.3.4 + MP 5.02.91: one broker file per game + full package
 - Three broker files in the MP folder, one per game: `broker.txt` = San Andreas (unchanged), `broker2.txt` = Vice City (Asia `vcasia.duckdns.org`), `broker3.txt` = GTA III (Asia `3asia.duckdns.org`); both new hosts are 143.44.193.255, MQTT 1883 + TLS 8883, `public=1`, `host_lobby=public`.

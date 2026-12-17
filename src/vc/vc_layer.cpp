@@ -127,6 +127,13 @@ static void* (*RwTextureCreate)(void*) = nullptr;
 static int (*RwRenderStateSet)(int, void*) = nullptr;
 struct CSprite2d { void* tex; };
 static char s_szDataDir[512] = "";               // files/TYFMC/MP (gtavc)
+#ifdef MP_G3   // 5.02.92: GTA III's own gold titles (assets/MP/title3.png, title_logo_connected3.png)
+  #define VC_TITLE_IMAGE     "title3.png"
+  #define VC_TITLE_CONNECTED "title_logo_connected3.png"
+#else
+  #define VC_TITLE_IMAGE     "title2.png"
+  #define VC_TITLE_CONNECTED "title_logo_connected2.png"
+#endif
 static uint64_t s_nLogoAt = 0, s_nFirstFrame = 0;  // title_logo_connected2.png shown since / first game frame
 static void (*SpriteDraw)(CSprite2d*, const struct CRect&, const struct CRGBA&) = nullptr;
 static void* (*AddPed)(int type, unsigned int mi, const CVector& at, int unk) = nullptr;
@@ -1921,6 +1928,7 @@ static bool G3IsIIIServer(const LanServer& s)
     return !strcasecmp(s.name, MP_G3_LAN_NAME) || !strcasecmp(s.name, "Liberty City LAN server");
 }
 #include "../gta3/g3_broker.inc"
+#include "../gta3/g3_title.inc"
 static void G3WriteIfMissing(const char* path, const char* body, const char* must)
 {   // 5.02.90: write the bundled file when it is missing or has no region blocks (an old / empty copy)
     bool ok = false;
@@ -2185,7 +2193,7 @@ static void DrawTitles(float sw, float sh, bool online, uint64_t now)
     {   // like San Andreas: 7 s, the last second fades out
         const uint64_t t = now - s_nLogoAt;
         if(t >= 7000) s_nLogoAt = 0;
-        else DrawImage(s_ImgConnected, "title_logo_connected2.png", sw * 0.5f, sh * 0.5f, sw * 0.60f, sh * 0.40f, t > 6000 ? (7000 - t) / 1000.0f : 1.0f);
+        else DrawImage(s_ImgConnected, VC_TITLE_CONNECTED, sw * 0.5f, sh * 0.5f, sw * 0.60f, sh * 0.40f, t > 6000 ? (7000 - t) / 1000.0f : 1.0f);
         return;
     }
     // joining (or the first 6 s in the game): title2.png at the top
@@ -2195,7 +2203,7 @@ static void DrawTitles(float sw, float sh, bool online, uint64_t now)
     const bool joining = !online && cfg.host[0] && !s_bManualOff;
 #endif
     if(joining || now - s_nFirstFrame < 6000)
-        DrawImage(s_ImgTitle, "title2.png", sw * 0.5f, sh * 0.13f, sw * 0.36f, sh * 0.20f, 1.0f);
+        DrawImage(s_ImgTitle, VC_TITLE_IMAGE, sw * 0.5f, sh * 0.13f, sw * 0.36f, sh * 0.20f, 1.0f);
 }
 
 #include "vc_gui.inc"   // 4.13.54: the San Andreas MP interface (top bar, launcher, pages, voice, dialogs); leaves namespace VC open
@@ -2673,6 +2681,12 @@ bool Start()
         char bf[640]; snprintf(bf, sizeof(bf), "%s/broker3.txt", s_szDataDir);   // 5.02.91: broker.txt = SA, broker2.txt = VC, broker3.txt = GTA III
         G3WriteIfMissing(bf, kG3BrokerTxt, "[Asia]");   // GTA III's own file (3asia.duckdns.org + public=1)
         { char rf[640]; snprintf(rf, sizeof(rf), "%s/regions.txt", s_szDataDir); G3WriteIfMissing(rf, kG3RegionsTxt, "[Asia]"); }
+        for(const char* tn : { "title3.png", "title_logo_connected3.png" })   // 5.02.92: GTA III's gold titles
+        {
+            char tp[640]; snprintf(tp, sizeof(tp), "%s/%s", s_szDataDir, tn);
+            struct stat st; if(stat(tp, &st) == 0 && st.st_size > 0) continue;
+            if(FILE* f = fopen(tp, "wb")) { fwrite(kG3TitlePng, 1, sizeof(kG3TitlePng), f); fclose(f); }
+        }
         Online::SetRegionPrefs(REGION_ASIA, true);
         Online::SetWatchPublic(true);   // 5.02.90: the 24/7 GTA III server is on the public lobby: always read it
         Online::Start(bf);
