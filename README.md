@@ -838,6 +838,12 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### GTA III AML 1.3.4 + MP 5.02.91: one broker file per game + full package
+- Three broker files in the MP folder, one per game: `broker.txt` = San Andreas (unchanged), `broker2.txt` = Vice City (Asia `vcasia.duckdns.org`), `broker3.txt` = GTA III (Asia `3asia.duckdns.org`); both new hosts are 143.44.193.255, MQTT 1883 + TLS 8883, `public=1`, `host_lobby=public`.
+- The GTA III mod reads `files/TYFMC/MP/broker3.txt` (and writes it there when missing), so the same MP folder works for all three games.
+- The 24/7 GTA III (7779) and Vice City (7777) servers of the GitHub workflow use `server/broker3.txt` and `server/broker2.txt`. With `host_lobby=public` they stay listed on the public lobby too, so phones that cannot reach the home broker still see them.
+- Full package `MP-5.02.91-full.zip`: `libs/` (libMP32.so, libMP64.so), `assets/MP/` (with the three broker files), `apks/` (VICE Loader, Moquil, MP Voice, MP Textdraw Editor; no GTA III APKs) and `install.txt`.
+
 ### GTA III AML 1.3.3 + MP 5.02.90: online 24/7 server list, white chat, same broker as SA
 - GTA III now writes the same `broker.txt` and `regions.txt` as MP San Andreas (region brokers + `public=1`) to `Android/data/com.rockstargames.gta3/files/TYFMC/MP/` when they are missing, so it joins the same online lobby as SA and VC.
 - GTA III always reads every public lobby too (the 24/7 servers from the GitHub workflow publish there), so "MP LAN Server - GTA III" (24/7, Broker bot 1/100) shows in the Internet tab. When the list is empty the tab shows the broker in use and how many servers it sees.

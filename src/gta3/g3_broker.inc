@@ -1,81 +1,35 @@
-// 5.02.90: the same broker.txt / regions.txt as MP San Andreas (assets/MP), written to
-// Android/data/com.rockstargames.gta3/files/TYFMC/MP/ when missing, so GTA III uses the same online lobby as SA and VC.
+// 5.02.90: GTA III's own broker3.txt (assets/MP/broker3.txt, 3asia.duckdns.org) + SA's regions.txt (assets/MP), written to
+// Android/data/com.rockstargames.gta3/files/TYFMC/MP/broker3.txt when missing, so GTA III uses the same online lobby as SA and VC.
 static const char kG3BrokerTxt[] = R"G3B(
-# MP Multiplayer 4.05.1 - broker.txt
-# Put this file in:  Android/data/com.rockstargames.gta3/files/TYFMC/MP/broker.txt (GTA III)
-# (same folder as servers.txt).
+# MP Multiplayer 5.02.91 - broker3.txt (GTA III)
+# Keep it in the MP folder:  Android/data/com.rockstargames.gta3/files/TYFMC/MP/broker3.txt
+# The MP folder has all three: broker.txt = San Andreas, broker2.txt = Vice City, broker3.txt = GTA III.
 #
-# 4.05.1: the 4 region brokers are set here, one block per region. Picking a region with the region
-# icon in the MP launcher (Asia / Europe / NA / Oceania) moves the lobby to THAT region's broker, so
-# each region has its own server list (internet + custom servers); Auto = the lowest ping region.
-# With blocks here the mod doesn't download regions.txt - copy the new blocks in when it changes:
-#   https://mpsamp-open.github.io/regions.txt
-#
-#   Asia     mpsamp.duckdns.org      Europe   eusamp.duckdns.org
-#   NA       nasamp.duckdns.org      Oceania  ocsamp.duckdns.org
+# One region broker for GTA III:  Asia  3asia.duckdns.org  (143.44.193.255)
+# MQTT 1883 first, TLS 8883 as the fallback for networks that block 1883.
+# The 24/7 GTA III server of the GitHub workflow uses this file too.
 
-# 1 = if every region broker is down, use the free public lobby (broker.hivemq.com, ...). Keep on.
+# 1 = if the region broker is down, use the free public lobby (test.mosquitto.org, ...). Keep on.
 public=1
+# public = servers hosted with this file (the 24/7 ones too) are listed on the public lobby, where every
+# phone meets even when it can't reach the home broker above (closed port / CGNAT). Phones still use it.
+host_lobby=public
 
 [Asia]
-host=mpsamp.duckdns.org
+label=Asia - GTA III
+host=3asia.duckdns.org
 port=1883
 tls=0
 user=mp
 pass=M6oehkIzqcJKSTalT8nL
 # fallback for networks that block 1883
-host=mqtts://mpsamp.duckdns.org:8883
+host=mqtts://3asia.duckdns.org:8883
 user=mp
 pass=M6oehkIzqcJKSTalT8nL
-web=wss://mpsamp.duckdns.org:8884/mqtt
+web=wss://3asia.duckdns.org:8884/mqtt
 web_user=web
 web_pass=GtNTBqTW6sE3y0qacB18
-console=https://mpsamp.duckdns.org:7681/
-
-[Europe]
-host=eusamp.duckdns.org
-port=1883
-tls=0
-user=mp
-pass=M6oehkIzqcJKSTalT8nL
-# fallback for networks that block 1883
-host=mqtts://eusamp.duckdns.org:8883
-user=mp
-pass=M6oehkIzqcJKSTalT8nL
-web=wss://eusamp.duckdns.org:8884/mqtt
-web_user=web
-web_pass=GtNTBqTW6sE3y0qacB18
-console=https://eusamp.duckdns.org:7681/
-
-[NA]
-host=nasamp.duckdns.org
-port=1883
-tls=0
-user=mp
-pass=M6oehkIzqcJKSTalT8nL
-# fallback for networks that block 1883
-host=mqtts://nasamp.duckdns.org:8883
-user=mp
-pass=M6oehkIzqcJKSTalT8nL
-web=wss://nasamp.duckdns.org:8884/mqtt
-web_user=web
-web_pass=GtNTBqTW6sE3y0qacB18
-console=https://nasamp.duckdns.org:7681/
-
-[Oceania]
-host=ocsamp.duckdns.org
-port=1883
-tls=0
-user=mp
-pass=M6oehkIzqcJKSTalT8nL
-# fallback for networks that block 1883
-host=mqtts://ocsamp.duckdns.org:8883
-user=mp
-pass=M6oehkIzqcJKSTalT8nL
-web=wss://ocsamp.duckdns.org:8884/mqtt
-web_user=web
-web_pass=GtNTBqTW6sE3y0qacB18
-console=https://ocsamp.duckdns.org:7681/
+console=https://3asia.duckdns.org:7681/
 )G3B";
 static const char kG3RegionsTxt[] = R"G3R(
 # MP Multiplayer - regional brokers (2.22). Downloaded by the mod (2.20+) at every start; it

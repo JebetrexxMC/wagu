@@ -1,0 +1,29 @@
+# MP Multiplayer 5.02.91 - broker3.txt (GTA III)
+# Keep it in the MP folder:  Android/data/com.rockstargames.gta3/files/TYFMC/MP/broker3.txt
+# The MP folder has all three: broker.txt = San Andreas, broker2.txt = Vice City, broker3.txt = GTA III.
+#
+# One region broker for GTA III:  Asia  3asia.duckdns.org  (143.44.193.255)
+# MQTT 1883 first, TLS 8883 as the fallback for networks that block 1883.
+# The 24/7 GTA III server of the GitHub workflow uses this file too.
+
+# 1 = if the region broker is down, use the free public lobby (test.mosquitto.org, ...). Keep on.
+public=1
+# public = servers hosted with this file (the 24/7 ones too) are listed on the public lobby, where every
+# phone meets even when it can't reach the home broker above (closed port / CGNAT). Phones still use it.
+host_lobby=public
+
+[Asia]
+label=Asia - GTA III
+host=3asia.duckdns.org
+port=1883
+tls=0
+user=mp
+pass=M6oehkIzqcJKSTalT8nL
+# fallback for networks that block 1883
+host=mqtts://3asia.duckdns.org:8883
+user=mp
+pass=M6oehkIzqcJKSTalT8nL
+web=wss://3asia.duckdns.org:8884/mqtt
+web_user=web
+web_pass=GtNTBqTW6sE3y0qacB18
+console=https://3asia.duckdns.org:7681/

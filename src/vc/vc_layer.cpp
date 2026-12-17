@@ -1924,7 +1924,11 @@ static bool G3IsIIIServer(const LanServer& s)
 static void G3WriteIfMissing(const char* path, const char* body, const char* must)
 {   // 5.02.90: write the bundled file when it is missing or has no region blocks (an old / empty copy)
     bool ok = false;
-    if(FILE* f = fopen(path, "r")) { char b[4096]; size_t n = fread(b, 1, sizeof(b) - 1, f); b[n] = 0; fclose(f); ok = strstr(b, must) != nullptr; }
+    if(FILE* f = fopen(path, "r"))
+    {
+        char b[4096]; size_t n = fread(b, 1, sizeof(b) - 1, f); b[n] = 0; fclose(f);
+        ok = strstr(b, must) != nullptr;
+    }
     if(ok) return;
     if(FILE* f = fopen(path, "w")) { fputs(body[0] == '\n' ? body + 1 : body, f); fclose(f); logger->Info(MP_LN ": wrote %s", path); }
 }
@@ -2666,8 +2670,8 @@ bool Start()
 #ifdef MP_G3
     G3UiStart();   // 5.02.86
     {   // 5.02.88: internet lobby + relay, so GTA III sees and joins the 24/7 GTA III server by itself
-        char bf[640]; snprintf(bf, sizeof(bf), "%s/broker.txt", s_szDataDir);
-        G3WriteIfMissing(bf, kG3BrokerTxt, "[Asia]");   // 5.02.90: SA's broker.txt (region brokers + public=1)
+        char bf[640]; snprintf(bf, sizeof(bf), "%s/broker3.txt", s_szDataDir);   // 5.02.91: broker.txt = SA, broker2.txt = VC, broker3.txt = GTA III
+        G3WriteIfMissing(bf, kG3BrokerTxt, "[Asia]");   // GTA III's own file (3asia.duckdns.org + public=1)
         { char rf[640]; snprintf(rf, sizeof(rf), "%s/regions.txt", s_szDataDir); G3WriteIfMissing(rf, kG3RegionsTxt, "[Asia]"); }
         Online::SetRegionPrefs(REGION_ASIA, true);
         Online::SetWatchPublic(true);   // 5.02.90: the 24/7 GTA III server is on the public lobby: always read it
