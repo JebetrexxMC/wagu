@@ -2,7 +2,7 @@
   <img src="research/title.png" alt="SA VC III Multiplayer" width="720">
 </p>
 
-# Multiplayer for GTA San Andreas and GTA Vice City Mobile
+# Multiplayer for GTA San Andreas, GTA Vice City and GTA III Mobile
 
 <p align="center">
   <a href="https://github.com/JebetrexxMC/wagu/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JebetrexxMC/wagu?style=for-the-badge&labelColor=3a3a3a&label=release&color=f0a830&display_name=tag&cacheSeconds=600"></a>
@@ -18,6 +18,7 @@
   <br>
   <a href="https://mpsamp-open.github.io/"><img alt="GTA SA Android" src="https://img.shields.io/badge/GTA%20SA-Android-e2554b?style=for-the-badge&labelColor=3a3a3a"></a>
   <a href="#gta-vice-city"><img alt="GTA VC Android" src="https://img.shields.io/badge/GTA%20VC-Android-ff4fa3?style=for-the-badge&labelColor=3a3a3a"></a>
+  <a href="#gta-iii"><img alt="GTA III Android" src="https://img.shields.io/badge/GTA%20III-Android-f0b400?style=for-the-badge&labelColor=3a3a3a"></a>
   <a href="https://github.com/JebetrexxMC/AndroidModLoader"><img alt="AML" src="https://img.shields.io/badge/AML-AndroidModLoader-8a5cf6?style=for-the-badge&labelColor=3a3a3a"></a>
   <a href="https://discord.gg/QSdtut3SWV"><img alt="Discord" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/JebetrexxMC/wagu/live-status/discord.json&style=for-the-badge&labelColor=3a3a3a&cacheSeconds=600"></a>
   <br>
@@ -98,11 +99,12 @@
   <sub>Tap the Discord logo to open the server in the Discord app: <a href="https://discord.gg/QSdtut3SWV">discord.gg/QSdtut3SWV</a></sub>
 </p>
 
-MP is an AML (AndroidModLoader) mod that brings multiplayer to GTA San Andreas Mobile and GTA Vice City
-Mobile. The same `libMP32.so` / `libMP64.so` runs in both games: players meet and play together in the
-same game world, with real-time synchronization of movement, animations, weapons, cars and combat.
-San Andreas and Vice City have separate servers (`mp_server --game vc` for Vice City), and Vice City
-servers can run VC:MP-style gamemodes (classes, teams, server cars). See [GTA Vice City](#gta-vice-city).
+MP is an AML (AndroidModLoader) mod that brings multiplayer to GTA San Andreas Mobile, GTA Vice City
+Mobile and GTA III Mobile. The same `libMP32.so` / `libMP64.so` runs in all three games: players meet and
+play together in the same game world, with real-time synchronization of movement, animations, weapons,
+cars and combat. Each game has its own servers (`mp_server --game vc` for Vice City, `mp_server --game iii`
+for GTA III), and Vice City servers can run VC:MP-style gamemodes (classes, teams, server cars).
+See [GTA Vice City](#gta-vice-city) and [GTA III](#gta-iii).
 
 ## Preview 
 
@@ -112,7 +114,7 @@ Prebuilt binaries:
 
 | File | ABI | Target |
 |---|---|---|
-| `bin/libMP32.so` | armeabi-v7a | GTA SA 2.00 (32-bit), AML 1.4.0, works alongside FLA 7.6 - and GTA Vice City (32-bit libGTAVC.so) |
+| `bin/libMP32.so` | armeabi-v7a | GTA SA 2.00 (32-bit), AML 1.4.0, works alongside FLA 7.6 - GTA Vice City (32-bit libGTAVC.so) - and GTA III 1.8 (libR1.so, 32-bit only) |
 | `bin/libMP64.so` | arm64-v8a | 64-bit GTA SA builds (2.10+) - and GTA Vice City (64-bit libGTAVC.so) |
 
 ## NetWire live latency
@@ -127,6 +129,8 @@ Every 5 minutes the [NetWire 24/7 workflow](https://github.com/JebetrexxMC/wagu/
 |---|---|---|
 | [**MP 3.40.2 client**](https://github.com/JebetrexxMC/wagu/releases/latest) | The mod for your phone (libMP32.so + libMP64.so, MP folder, voice APK) | ~19 MB |
 | [**MP full**](https://github.com/JebetrexxMC/wagu/releases/latest) | Client + 24/7 server + HiveMQ kit | ~21 MB |
+| [**GTA III AML**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.5) | Official GTA III 1.8 with AML and libMP32.so inside (`GTA3.1.8.AML1.3.5.apk`, or `.Full.apk` with the game data) | ~52 MB / ~1.3 GB |
+| [**MP full package**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.5) | `MP-5.02.92-full.zip`: libs, the MP folder (broker.txt / broker2.txt / broker3.txt, all titles), VICE Loader, Moquil, MP Voice, MP Textdraw Editor, install.txt | ~333 MB |
 | [All versions / changelogs](https://mpsamp-open.github.io/#versions) | Every release with its changelog on the website | |
 
 **Package: HiveMQ + OpenJDK Java 21 + Android NDK r30 linux + more** (release [`Assets-1-2-3`](https://github.com/JebetrexxMC/wagu/releases/tag/Assets-1-2-3), about 1.8 GB in total)
@@ -654,7 +658,7 @@ Not used on Android (they need samp.dll, Direct3D 9 or x86 code): SF.lua, SAMP-A
 
 ## Features
 
-Full guide: the [wiki](wiki/Home.md) (Install, Features, Servers and hosting, Server Management, Gamemodes, MonetLoader mods, Vice City, FAQ).
+Full guide: the [wiki](wiki/Home.md) (Install, Features, Servers and hosting, Server Management, Gamemodes, MonetLoader mods, Vice City, FAQ). GTA III: see [GTA III](#gta-iii).
 
 Every GIF below is generated on a PC by running MP's own code, not taken from screenshots or screen recordings: the radar, compass and sync blips come from `src/mp_radar.inc` / `src/mp_compass.inc` with the game's map data, the hit markers from the real `hitmarker.lua` run in Lua, the RP screens from `src/mp_rp_inv.inc` / `src/mp_rp_atm.inc`, and the HG rules from the real `mods_loader.lua` test. Only the street backgrounds are drawn for the GIF. To make them again, run `python3 tools/preview/make_gifs.py`.
 
@@ -807,6 +811,54 @@ server from the San Andreas servers: only Vice City phones can join it, and SA p
 - **Bridge**: VICE Loader talks to MP in the game over `127.0.0.1:47790`
   (`JOIN`, `CHAT`, `NAME`, `LEAVE`, `MIC`, `PING`; the game answers `STATE`, `CHAT <ABGR>`, `PLAYERS`, `MIC`, `BYE`).
 
+## GTA III
+
+The same `libMP32.so` also runs in the official GTA III 1.8 for Android (`com.rockstar.gta3`, 32-bit
+`libR1.so`) with AML (5.02.86+). A GTA III phone only joins GTA III servers; San Andreas and Vice City
+phones never see them.
+
+- **Install**: install `GTA3.1.8.AML1.3.5.apk` (downloads the game data on first start) or
+  `GTA3.1.8.AML1.3.5.Full.apk` (data inside) from the
+  [gta3-aml release](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.5). AML and `libMP32.so`
+  are already inside. Your own mods go in `Android/data/com.rockstar.gta3/mods/`
+  (see [gta3aml/official/mods/README.txt](gta3aml/official/mods/README.txt)). Optional: copy the MP folder
+  to `Android/data/com.rockstar.gta3/files/TYFMC/MP/`.
+- **Interface**: the same MP launcher and floating icon bar as San Andreas (ImGui): Internet, Add server,
+  Settings, About, player list, chat (white text with the game's shadow), voice chat and MonetLoader icon,
+  name tags over players.
+- **Online lobby**: GTA III reads `broker3.txt` (Asia `3asia.duckdns.org`, `public=1`) from its MP folder
+  and writes it there when it is missing. It always reads the public lobby too, so the 24/7 server shows
+  even when the home broker can't be reached.
+- **Titles**: `title3.png` while joining and `title_logo_connected3.png` for 7 s after joining (gold
+  "Liberty City MULTIPLAYER"); the mod writes both when they are missing.
+- **Sync** (what GTA III has): players with skins and animations, weapons, bullets, explosions, fires,
+  damage and kills, cars with passengers, radar blips, name tags, chat, `/commands`, time and weather.
+  San Andreas-only systems (interiors, jetpacks, SA textdraw styles and so on) are not ported.
+
+## MP LAN Server - GTA III
+
+The online 24/7 GTA III server (5.02.86+): not a Wi-Fi / hotspot server, but an internet server that runs
+all the time with the **Broker** bot inside, so the list always shows at least **1/100**.
+
+- **Online 24/7**: from the GitHub Actions workflow [`mp-247-servers.yml`](.github/workflows/mp-247-servers.yml)
+  and [`server/run_24_7.sh`](server/run_24_7.sh)
+  (`keep 7779 "MP LAN Server - GTA III" 100 --game iii --broker-file broker3.txt`).
+- **Where to find it**: the **Internet** tab of the GTA III MP launcher, first in the list with a **24/7**
+  tag. Tap it twice to join (black join screen with the loading animation, then the game).
+- **Defaults**: port `7779`, name `MP LAN Server - GTA III`, 100 players, tag `iii`.
+
+## Broker files (one per game)
+
+| File | Game | Broker (Asia) | Folder on the phone |
+|---|---|---|---|
+| `assets/MP/broker.txt` | San Andreas | `mpsamp.duckdns.org` + other regions | `Android/data/com.rockstargames.gtasa/files/TYFMC/MP/` |
+| `assets/MP/broker2.txt` | Vice City | `vcasia.duckdns.org` | `Android/data/com.rockstargames.gtavc/files/TYFMC/MP/` |
+| `assets/MP/broker3.txt` | GTA III | `3asia.duckdns.org` | `Android/data/com.rockstar.gta3/files/TYFMC/MP/` |
+
+All three have `public=1` (the free public lobby when the broker is down). The 24/7 Vice City and GTA III
+servers use `server/broker2.txt` and `server/broker3.txt` with `host_lobby=public`, so they are listed on the
+public lobby as well.
+
 ## 24/7 server on a phone (no cloud server, no card)
 
 On a spare Android phone, install [Termux](https://f-droid.org/packages/com.termux/) and run:
@@ -838,6 +890,11 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### README: GTA III next to San Andreas and Vice City
+- The README now names GTA III everywhere SA and VC are named: the title, a gold GTA III badge, the intro, the prebuilt `libMP32.so` row (GTA III 1.8, 32-bit `libR1.so`), the downloads table (GTA III AML APKs and `MP-5.02.92-full.zip`), Install, Features and Private lobby.
+- New sections: **GTA III** (install, interface, online lobby, titles, sync), **MP LAN Server - GTA III** (the 24/7 internet server on port 7779 with the Broker bot, 1/100) and **Broker files** (`broker.txt` SA, `broker2.txt` VC, `broker3.txt` GTA III and where each goes).
+- Fixed the GTA III data folder in the docs and in `broker3.txt`: the package is `com.rockstar.gta3` (not `com.rockstargames.gta3`), so the path is `Android/data/com.rockstar.gta3/files/TYFMC/MP/`.
+
 ### GTA III AML 1.3.5 + MP 5.02.92: GTA III gold titles, SA / VC / III title, plain social preview
 - New GTA III titles: `assets/MP/title3.png` and `assets/MP/title_logo_connected3.png` ("Liberty City" over "MULTIPLAYER" in gold yellow, the GTA III colour). GTA III shows `title3.png` while joining and `title_logo_connected3.png` for 7 s after joining (Vice City keeps `title2.png` / `title_logo_connected2.png`). The GTA III mod writes both to `files/TYFMC/MP` by itself when they are missing.
 - The repo title (`research/title.png`) shows all three games: SA, VC and a gold III over a three-colour MULTIPLAYER.
@@ -851,7 +908,7 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 - Full package `MP-5.02.91-full.zip`: `libs/` (libMP32.so, libMP64.so), `assets/MP/` (with the three broker files), `apks/` (VICE Loader, Moquil, MP Voice, MP Textdraw Editor; no GTA III APKs) and `install.txt`.
 
 ### GTA III AML 1.3.3 + MP 5.02.90: online 24/7 server list, white chat, same broker as SA
-- GTA III now writes the same `broker.txt` and `regions.txt` as MP San Andreas (region brokers + `public=1`) to `Android/data/com.rockstargames.gta3/files/TYFMC/MP/` when they are missing, so it joins the same online lobby as SA and VC.
+- GTA III now writes the same `broker.txt` and `regions.txt` as MP San Andreas (region brokers + `public=1`) to `Android/data/com.rockstar.gta3/files/TYFMC/MP/` when they are missing, so it joins the same online lobby as SA and VC.
 - GTA III always reads every public lobby too (the 24/7 servers from the GitHub workflow publish there), so "MP LAN Server - GTA III" (24/7, Broker bot 1/100) shows in the Internet tab. When the list is empty the tab shows the broker in use and how many servers it sees.
 - The Wi-Fi "Liberty City LAN" tab and the "Host a ..." row are gone from GTA III: its MP LAN Server is the online 24/7 one. The phone LAN server name is "Liberty City LAN server" again so it never clashes with the 24/7 one.
 - Chat and floating player names in GTA III: one print with the game's own drop shadow (like GTA III's white subtitles) instead of 4 black outline copies that covered the coloured text, and a bigger size that matches the game's text.
@@ -2679,7 +2736,7 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Install
 
-GTA Vice City: see [GTA Vice City](#gta-vice-city). GTA San Andreas:
+GTA Vice City: see [GTA Vice City](#gta-vice-city). GTA III: see [GTA III](#gta-iii). GTA San Andreas:
 
 1. Install AML 1.4.0 on GTA SA 2.00 (FLA 7.6 is supported, not required).
 2. Copy `libMP32.so` (32-bit game) or `libMP64.so` (64-bit game) to the AML mods folder:
@@ -2718,7 +2775,7 @@ By default the lobby runs on free public MQTT brokers (anyone can read the topic
    - **HiveMQ Cloud**: the free *Serverless* plan can no longer be created and stops on 2026-12-31; use a *Starter* cluster instead (`xxxxxxxx.s1.eu.hivemq.cloud`, port `8883`).
    - **Your own Mosquitto** on a VPS with a TLS certificate (for a self-signed certificate add `ca=/path/to/ca.pem`).
 2. Copy `assets/MP/broker.example.txt` to `broker.txt`, fill in `host`, `user`, `pass` (and `rate` if needed).
-3. Put the **same** `broker.txt` on every phone in `/sdcard/Android/data/com.rockstargames.gtasa/files/TYFMC/MP/` and restart the game. Phones without it stay on the public lobby and won't see your servers.
+3. Put the **same** `broker.txt` on every phone in `/sdcard/Android/data/com.rockstargames.gtasa/files/TYFMC/MP/` (Vice City: `broker2.txt` in `com.rockstargames.gtavc/files/TYFMC/MP/`, GTA III: `broker3.txt` in `com.rockstar.gta3/files/TYFMC/MP/`) and restart the game. Phones without it stay on the public lobby and won't see your servers.
 4. Check **MP → Connection → Lobby details**: the first line should say `Private broker from broker.txt` and `private <your host>`.
 
 For the dedicated server: `./mp_server 1922 "My Server" 100 Asia --broker-file /path/broker.txt` (default: `broker.txt` in the current folder).

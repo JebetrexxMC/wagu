@@ -1,8 +1,8 @@
 // 5.02.90: GTA III's own broker3.txt (assets/MP/broker3.txt, 3asia.duckdns.org) + SA's regions.txt (assets/MP), written to
-// Android/data/com.rockstargames.gta3/files/TYFMC/MP/broker3.txt when missing, so GTA III uses the same online lobby as SA and VC.
+// Android/data/com.rockstar.gta3/files/TYFMC/MP/broker3.txt when missing, so GTA III uses the same online lobby as SA and VC.
 static const char kG3BrokerTxt[] = R"G3B(
 # MP Multiplayer 5.02.91 - broker3.txt (GTA III)
-# Keep it in the MP folder:  Android/data/com.rockstargames.gta3/files/TYFMC/MP/broker3.txt
+# Keep it in the MP folder:  Android/data/com.rockstar.gta3/files/TYFMC/MP/broker3.txt
 # The MP folder has all three: broker.txt = San Andreas, broker2.txt = Vice City, broker3.txt = GTA III.
 #
 # One region broker for GTA III:  Asia  3asia.duckdns.org  (143.44.193.255)
