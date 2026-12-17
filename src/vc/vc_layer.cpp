@@ -1920,6 +1920,15 @@ static bool G3IsIIIServer(const LanServer& s)
     }
     return !strcasecmp(s.name, MP_G3_LAN_NAME) || !strcasecmp(s.name, "Liberty City LAN server");
 }
+#include "../gta3/g3_broker.inc"
+static void G3WriteIfMissing(const char* path, const char* body, const char* must)
+{   // 5.02.90: write the bundled file when it is missing or has no region blocks (an old / empty copy)
+    bool ok = false;
+    if(FILE* f = fopen(path, "r")) { char b[4096]; size_t n = fread(b, 1, sizeof(b) - 1, f); b[n] = 0; fclose(f); ok = strstr(b, must) != nullptr; }
+    if(ok) return;
+    if(FILE* f = fopen(path, "w")) { fputs(body[0] == '\n' ? body + 1 : body, f); fclose(f); logger->Info(MP_LN ": wrote %s", path); }
+}
+static int s_nG3Seen = 0;   // 5.02.90: every server in the lobby (any game)
 static const std::vector<LanServer>& G3Lobby()
 {
     const uint64_t now = MP_NowMs();
@@ -1927,7 +1936,8 @@ static const std::vector<LanServer>& G3Lobby()
     {
         s_nG3LobbyAt = now;
         s_G3Lobby.clear();
-        for(const LanServer& s : Online::Snapshot()) if(s.token && G3IsIIIServer(s)) s_G3Lobby.push_back(s);
+        const std::vector<LanServer> all = Online::Snapshot(); s_nG3Seen = (int)all.size();
+        for(const LanServer& s : all) if(s.token && G3IsIIIServer(s)) s_G3Lobby.push_back(s);
         // the 24/7 server first, then by players
         std::stable_sort(s_G3Lobby.begin(), s_G3Lobby.end(), [](const LanServer& a, const LanServer& b) {
             const bool da = !strcasecmp(a.name, MP_G3_LAN_NAME) && a.dedicated, db = !strcasecmp(b.name, MP_G3_LAN_NAME) && b.dedicated;
@@ -2196,12 +2206,30 @@ static float SaS(float px, float sh) { return px * sh / 1080.0f; }
 static float s_fFontY = 1.0f;   // the CFont y scale of FontPx()
 static void FontPx(float px)
 {   // CFont line ~22 px at y scale 1 (the HUD calibration of the old tags / chat): px tall letters
+#ifdef MP_G3
+    s_fFontY = px / 15.0f;   // 5.02.90: GTA III's font is smaller per scale unit: same size as the game's own white text
+#else
     s_fFontY = px / 22.0f;
+#endif
     if(FontSetScale) FontSetScale(0.8f * s_fFontY, 1.0f * s_fFontY);
 }
 static uint32_t WithAlpha(uint32_t abgr, float a) { const unsigned A = (unsigned)((abgr >> 24) * (a < 0 ? 0 : a > 1 ? 1 : a)); return (abgr & 0x00FFFFFF) | (A << 24); }
 static void OutlinedText(float x, float y, const char* t, uint32_t abgr, float px, float alpha = 1.0f)
 {
+#ifdef MP_G3
+    // 5.02.90: one print with the game's own drop shadow (like GTA III's white subtitles). The 4 black copies
+    // covered the coloured one in GTA III's font batch, so chat and name tags looked black.
+    if(FontSetDropShadow && FontSetDropColor)
+    {
+        const uint32_t sa = WithAlpha(0xFF000000, alpha);
+        CRGBA k = { 0, 0, 0, (uint8_t)(sa >> 24) };
+        FontSetDropColor(&k);
+        FontSetDropShadow((short)fmaxf(1.0f, px * 0.07f));
+        Text(x, y, t, WithAlpha(abgr, alpha));
+        FontSetDropShadow(0);
+        return;
+    }
+#endif
     if(FontSetDropShadow) FontSetDropShadow(0);
     const float o = fmaxf(1.0f, px * 0.06f);
     const uint32_t k = WithAlpha(0xFF000000, alpha);
@@ -2639,7 +2667,10 @@ bool Start()
     G3UiStart();   // 5.02.86
     {   // 5.02.88: internet lobby + relay, so GTA III sees and joins the 24/7 GTA III server by itself
         char bf[640]; snprintf(bf, sizeof(bf), "%s/broker.txt", s_szDataDir);
+        G3WriteIfMissing(bf, kG3BrokerTxt, "[Asia]");   // 5.02.90: SA's broker.txt (region brokers + public=1)
+        { char rf[640]; snprintf(rf, sizeof(rf), "%s/regions.txt", s_szDataDir); G3WriteIfMissing(rf, kG3RegionsTxt, "[Asia]"); }
         Online::SetRegionPrefs(REGION_ASIA, true);
+        Online::SetWatchPublic(true);   // 5.02.90: the 24/7 GTA III server is on the public lobby: always read it
         Online::Start(bf);
     }
 #endif

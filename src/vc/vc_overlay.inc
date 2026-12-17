@@ -28,7 +28,7 @@
 #define VC_OVERLAY_PORT 47790
 #ifdef MP_G3
 #define VC_LAN_DEFAULT_PORT 7779                         // 5.02.86: GTA III (the 24/7 GTA III server port)
-#define VC_LAN_DEFAULT_NAME MP_G3_LAN_NAME   // 5.02.87 (was "Liberty City LAN server")
+#define VC_LAN_DEFAULT_NAME "Liberty City LAN server"   // 5.02.90: back (the 24/7 one is MP_G3_LAN_NAME, online)
 #define VC_LAN_TAG          MP_GAME_III_TAG
 #define VC_LAN_DESC         "GTA III LAN server hosted by a phone"
 #else

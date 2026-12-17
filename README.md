@@ -838,6 +838,12 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### GTA III AML 1.3.3 + MP 5.02.90: online 24/7 server list, white chat, same broker as SA
+- GTA III now writes the same `broker.txt` and `regions.txt` as MP San Andreas (region brokers + `public=1`) to `Android/data/com.rockstargames.gta3/files/TYFMC/MP/` when they are missing, so it joins the same online lobby as SA and VC.
+- GTA III always reads every public lobby too (the 24/7 servers from the GitHub workflow publish there), so "MP LAN Server - GTA III" (24/7, Broker bot 1/100) shows in the Internet tab. When the list is empty the tab shows the broker in use and how many servers it sees.
+- The Wi-Fi "Liberty City LAN" tab and the "Host a ..." row are gone from GTA III: its MP LAN Server is the online 24/7 one. The phone LAN server name is "Liberty City LAN server" again so it never clashes with the 24/7 one.
+- Chat and floating player names in GTA III: one print with the game's own drop shadow (like GTA III's white subtitles) instead of 4 black outline copies that covered the coloured text, and a bigger size that matches the game's text.
+
 ### GTA III AML 1.3.2 + MP 5.02.89: SA launcher and bar back in GTA III
 - GTA III uses the San Andreas ImGui interface again: the same floating icon bar (SA size), the same MP Launcher panel (Internet / Add server / LAN / Settings / About) and the same windows. 5.02.88 had switched gameplay to the bigger native bar and the native text panels; that is reverted. The crash that came with the ImGui launcher (LAN tab) stays fixed.
 - Kept from 5.02.88: no bar in the main / pause menu, internet lobby auto-join of the 24/7 GTA III server (listed in the launcher's server list), SA-style join screen, white SA-style chat (outlined, `{RRGGBB}` colours, 6 lines / 10 while typing), port fallback.

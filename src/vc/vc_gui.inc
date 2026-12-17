@@ -324,7 +324,11 @@ static void LServers(float W, float H)
             dl->AddText(ImVec2(a.x + cMode, ty), sel ? tc : MPKit::Dim(), e.dedicated ? "24/7" : "Internet");
             ImGui::PopID();
         }
-        if(lob.empty()) ImGui::TextDisabled(Online::IsConnected() ? "Internet lobby: looking for GTA III servers..." : "Internet lobby: connecting...");
+        if(lob.empty())
+        {   // 5.02.90: say where we look, so a screenshot tells why the list is empty
+            ImGui::TextDisabled(Online::IsConnected() ? "Internet lobby: looking for GTA III servers..." : "Internet lobby: connecting...");
+            ImGui::TextDisabled("Lobby: %s  |  servers seen: %d", Online::IsConnected() ? Online::BrokerName() : "-", s_nG3Seen);
+        }
     }
 #endif
     const int n = ServerList::Count();
@@ -489,7 +493,9 @@ static void RenderVcLauncher(void* openPtr)
         MPKit::GroupLabel("SERVERS");
         if(MPKit::SideItem("srv", MPKit::IC_GLOBE, "Internet", s_nVTab == VT_SERVERS, iw, ih)) s_nVTab = VT_SERVERS;
         if(MPKit::SideItem("add", MPKit::IC_PLUS, "Add server", s_nVTab == VT_ADD, iw, ih)) s_nVTab = VT_ADD;
+#ifndef MP_G3   // 5.02.90: GTA III has no Wi-Fi LAN tab: its MP LAN Server is the online 24/7 one (Internet tab)
         if(MPKit::SideItem("lan", MPKit::IC_BOX, "" MP_GNAME_LAN "", s_nVTab == VT_LAN, iw, ih)) s_nVTab = VT_LAN;
+#endif
         MPKit::GroupLabel("PLAYERS");
         if(MPKit::SideItem("pl", MPKit::IC_USERS, "Player list", false, iw, ih)) FloatMenu::OpenPage(FloatMenu::PAGE_PLAYERS);
         MPKit::GroupLabel("SETTINGS");
@@ -504,7 +510,9 @@ static void RenderVcLauncher(void* openPtr)
     {
     case VT_SERVERS:  LServers(contentW - UI::S(4), bodyH - UI::S(16)); break;
     case VT_ADD:      LAdd(contentW - UI::S(24)); break;
+#ifndef MP_G3
     case VT_LAN:      LLan(contentW - UI::S(24)); break;
+#endif
     case VT_SETTINGS: LSettings(contentW - UI::S(24)); break;
     default:          MPKit::AboutPage(contentW - UI::S(32)); break;
     }

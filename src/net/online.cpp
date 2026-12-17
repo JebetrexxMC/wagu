@@ -2330,6 +2330,8 @@ void Online::UseLegacyTopics() { s_TopicRoot = TOPIC_ROOT_OLD; }   // 3.04.6: mp
 // 5.01.04: one watcher per public lobby (g = mosquitto / hivemq / emqx), all running together. Each one reads its
 // lobby whenever we are online and NOT on that lobby ourselves (on a region, on the private broker, or on one of
 // the other free brokers), so every public server shows in the list wherever its host is.
+static std::atomic<bool> s_bWatchPub{false};   // 5.02.90
+void Online::SetWatchPublic(bool on) { s_bWatchPub = on; }
 static void PubAnyUp() { bool any = false; for(int g = 0; g < PUB_GROUPS; ++g) if(s_bPubUpG[g]) any = true; s_bPubUp = any; }
 static void PubWatchThread(int g)
 {
@@ -2343,7 +2345,7 @@ static void PubWatchThread(int g)
     for(;;)
     {
         uint64_t now = MP_NowMs();
-        bool need = s_bConnected && s_nCurPubGroup != g && (s_bRegional || s_Cfg.publicFallback || s_nCurPubGroup >= 0);
+        bool need = (s_bWatchPub && (!s_bConnected || s_nCurPubGroup != g)) || (s_bConnected && s_nCurPubGroup != g && (s_bRegional || s_Cfg.publicFallback || s_nCurPubGroup >= 0));
         if(!need)
         {
             if(!idleSince) idleSince = now;

@@ -258,7 +258,7 @@ static void G3BuildRows()
         snprintf(t, sizeof(t), "Name: %s", cfg.name); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_NAME });
         s_G3Rows.push_back({ s_Client.GetState() != NET_DISCONNECTED ? "Disconnect" : "Reconnect", 0xFFFFFFFF, s_Client.GetState() != NET_DISCONNECTED ? G3A_DISCONNECT : G3A_RECONNECT });
         if(!s_VcClasses.empty()) s_G3Rows.push_back({ "Class", 0xFFFFFFFF, G3A_CLASS });
-        snprintf(t, sizeof(t), "%s " VC_LAN_DEFAULT_NAME, s_VcLan.IsRunning() ? "Stop the" : "Host a"); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_LAN });
+        if(s_VcLan.IsRunning()) { snprintf(t, sizeof(t), "Stop the " VC_LAN_DEFAULT_NAME); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_LAN }); }   // 5.02.90: no "Host a" Wi-Fi row
         snprintf(t, sizeof(t), "Map markers: %s", cfg.blips ? "on" : "off"); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_BLIPS });
         snprintf(t, sizeof(t), "Name tags: %s", cfg.nameTags ? "on" : "off"); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_TAGS });
         s_G3Rows.push_back({ "Mods", 0xFFFFFFFF, G3A_MODS });
