@@ -838,6 +838,13 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### GTA III AML 1.1: official GTA III 1.8 with AML
+- New `gta3aml/official/`: AML Core 1.4.1 added to the official War Drum GTA III 1.8 APK (`com.rockstar.gta3`, armeabi-v7a). AML loads right after `libR1.so`.
+- Uses the OBB `main.5.com.rockstar.gta3.obb` in `Android/obb/com.rockstar.gta3/`. Mods go in `Android/data/com.rockstar.gta3/mods/`.
+- `inject_aml.py` rebuilds it. `mods/` holds mods for this build (32-bit, `libR1.so`).
+- The apkvision 1.10.106 APK was not used: it has hidden encrypted network code and a native protector that can't be removed safely.
+- Not tested on a device yet.
+
 ### GTA III AML 1.0.0: GTA III joins the AML line (III, SA, VC)
 - New `gta3aml/`: GTA III for Android from re3 (Android port codepdbh/re3-android-port-evolved v1.0.7, SDL2, touch controls) with AML Core 1.4.1 built from ThirtyFoxMCx00E1/AndroidModLoader.
 - Package `com.thirtyfoxmc.gta3aml`. Game files go in `Internal storage/GTA3AML/` (your own PC copy). Mods go in `Android/data/com.thirtyfoxmc.gta3aml/mods/`.
