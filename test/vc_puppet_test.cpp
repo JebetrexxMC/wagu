@@ -53,6 +53,14 @@ int main()
         In i = Base(); i.shooting = true; i.aimDir[0] = 1.0f; i.vel[1] = 6.0f;
         Out o = Step(i); CHECK(o.turn && fabsf(o.newHeading - 270.0f) < 0.5f && o.gait == GAIT_WALK);
     }
+    {   // 5.02.96: joystick gait - a light push walks even at run speed, a full push runs even at walk speed
+        In i = Base(); i.vel[1] = 4.5f; i.stick = 0.4f; i.cur[1] = 0; i.tgt[1] = 0.5f;
+        CHECK(Step(i).gait == GAIT_WALK);
+        In j = Base(); j.vel[1] = 2.5f; j.stick = 1.0f; j.tgt[1] = 0.5f;
+        CHECK(Step(j).gait == GAIT_RUN);
+        In k = Base(); k.vel[1] = 8.0f; k.stick = 1.0f; k.tgt[1] = 0.5f;
+        CHECK(Step(k).gait == GAIT_SPRINT);
+    }
     printf(fails ? "vc_puppet_test: %d failed\n" : "vc_puppet_test: all passed\n", fails);
     return fails ? 1 : 0;
 }

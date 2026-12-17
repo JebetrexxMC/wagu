@@ -221,6 +221,7 @@
   function isMw3(s) { return /^(call of duty: )?modern warfare 3$|^mw3$/i.test(s.name || ''); }   // 3.23
   function isRp(s) { return /^mega vil futuristic$/i.test((s.name || '').trim()); }   // 3.25: Mega Vil Futuristic - sky blue
   function isDz(s) { return /project day ?z/i.test(s.name || ''); }   // 3.58: Project Day Z Legacy - yellow
+  function isLg(s) { return /^(rocket league|san andreas online league|sao league)$/i.test((s.name || '').trim()); }   // 5.02.96: Rocket League 24/7 (cyan)
   function isG3(s) { return s.port === 7779 && /^mp lan server - gta iii$/i.test((s.name || '').trim()); }   // 5.02.93: GTA III 24/7 (gold)
   function isVc(s) { return s.port === 7777 && /^vice city lan server$/i.test((s.name || '').trim()); }   // 4.13.64: GTA Vice City 24/7 (VICE Loader)
   function render() {
@@ -237,7 +238,7 @@
     $('st-servers').textContent = all.length;
     $('st-players').textContent = players;
     var rows = all.filter(function (s) { return filter < 0 || s.region === filter; })
-      .sort(function (a, b) { return (isDefault(b) - isDefault(a)) || (isBcw(b) - isBcw(a)) || (isMw3(b) - isMw3(a)) || (isRp(b) - isRp(a)) || (isDz(b) - isDz(a)) || (isVc(b) - isVc(a)) || (isG3(b) - isG3(a)) || (b.players - a.players) || a.name.localeCompare(b.name); });
+      .sort(function (a, b) { return (isDefault(b) - isDefault(a)) || (isBcw(b) - isBcw(a)) || (isMw3(b) - isMw3(a)) || (isRp(b) - isRp(a)) || (isDz(b) - isDz(a)) || (isLg(b) - isLg(a)) || (isVc(b) - isVc(a)) || (isG3(b) - isG3(a)) || (b.players - a.players) || a.name.localeCompare(b.name); });
     var tb = $('server-rows');
     if (!rows.length) {
       var msg = filter < 0 ? 'No servers online right now. Host one from the game and it shows up here.' : 'No servers in ' + REG[filter] + ' right now.';
@@ -249,12 +250,13 @@
         var mw3 = !bcw && isMw3(s);   // 3.23: Modern Warfare 3 - green banner + guns
         var rp = !bcw && !mw3 && isRp(s);   // 3.25: Mega Vil Futuristic - sky blue banner + RP icon
         var dz = !bcw && !mw3 && !rp && isDz(s);   // 3.58: Project Day Z Legacy - yellow banner + hand print icon
-        var vc = !bcw && !mw3 && !rp && !dz && isVc(s);
-        var g3 = !bcw && !mw3 && !rp && !dz && !vc && isG3(s);   // 5.02.93   // 4.13.64: VICE City LAN server - Vice City pink
-        return '<tr' + (bcw ? ' class="bcw"' : mw3 ? ' class="mw3"' : rp ? ' class="rp"' : dz ? ' class="dz"' : vc ? ' class="vc"' : g3 ? ' class="g3"' : '') + '><td>' + (bcw ? '<img class="bcw-ic" src="bcw_icon.png" alt="">' : mw3 ? '<img class="bcw-ic" src="mw3_icon.png" alt="">' : rp ? '<img class="bcw-ic" src="rp_icon.png" alt="">' : dz ? '<img class="bcw-ic" src="dz_icon.png" alt="">' : '') + '<span class="sname">' + esc(s.name || 'Unnamed server') + '</span><span class="ssub">Port ' + s.port + (bcw ? ' &middot; 10 vs 10 &middot; private gamemode' : mw3 ? ' &middot; 8 teams &middot; 24/7 featured' : rp ? ' &middot; Roleplay RP &middot; 24/7 featured' : dz ? ' &middot; Proper DAYZ &middot; 24/7 featured' : vc ? ' &middot; GTA Vice City &middot; VICE Loader &middot; 24/7 featured' : g3 ? ' &middot; GTA III &middot; Broker bot &middot; 24/7 featured' : '') + '</span></td>' +
+        var lg = !bcw && !mw3 && !rp && !dz && isLg(s);   // 5.02.96: Rocket League - cyan banner + ball icon
+        var vc = !bcw && !mw3 && !rp && !dz && !lg && isVc(s);
+        var g3 = !bcw && !mw3 && !rp && !dz && !lg && !vc && isG3(s);   // 5.02.93   // 4.13.64: VICE City LAN server - Vice City pink
+        return '<tr' + (bcw ? ' class="bcw"' : mw3 ? ' class="mw3"' : rp ? ' class="rp"' : dz ? ' class="dz"' : lg ? ' class="lg"' : vc ? ' class="vc"' : g3 ? ' class="g3"' : '') + '><td>' + (bcw ? '<img class="bcw-ic" src="bcw_icon.png" alt="">' : mw3 ? '<img class="bcw-ic" src="mw3_icon.png" alt="">' : rp ? '<img class="bcw-ic" src="rp_icon.png" alt="">' : dz ? '<img class="bcw-ic" src="dz_icon.png" alt="">' : lg ? '<img class="bcw-ic" src="lg_icon.png" alt="">' : vc ? '<img class="bcw-ic" src="vc_icon.png" alt="">' : g3 ? '<img class="bcw-ic" src="g3_icon.png" alt="">' : isDefault(s) ? '<img class="bcw-ic" src="mp_icon.png" alt="">' : '') + '<span class="sname">' + esc(s.name || 'Unnamed server') + '</span><span class="ssub">Port ' + s.port + (bcw ? ' &middot; 10 vs 10 &middot; private gamemode' : mw3 ? ' &middot; 8 teams &middot; 24/7 featured' : rp ? ' &middot; Roleplay RP &middot; 24/7 featured' : dz ? ' &middot; Proper DAYZ &middot; 24/7 featured' : lg ? ' &middot; car soccer &middot; ranked MMR &middot; 24/7 featured' : vc ? ' &middot; GTA Vice City &middot; VICE Loader &middot; 24/7 featured' : g3 ? ' &middot; GTA III &middot; Broker bot &middot; 24/7 featured' : '') + '</span></td>' +
           '<td>' + esc(REG[s.region] || 'Unknown') + '</td>' +
           '<td class="num' + (full ? ' full' : '') + '">' + s.players + ' / ' + s.max + '</td>' +
-          '<td>' + (bcw ? '<span class="tag bcw">Brief Case War 24/7</span>' : mw3 ? '<span class="tag mw3">MW3 24/7</span>' : rp ? '<span class="tag rp">Roleplay 24/7</span>' : dz ? '<span class="tag dz">Survival 24/7</span>' : vc ? '<span class="tag vc">Vice City 24/7</span>' : g3 ? '<span class="tag g3">GTA III 24/7</span>' : isDefault(s) ? '<span class="tag def">Default 24/7</span>' : '<span class="tag">Player hosted</span>') + '</td></tr>';
+          '<td>' + (bcw ? '<span class="tag bcw">Brief Case War 24/7</span>' : mw3 ? '<span class="tag mw3">MW3 24/7</span>' : rp ? '<span class="tag rp">Roleplay 24/7</span>' : dz ? '<span class="tag dz">Survival 24/7</span>' : lg ? '<span class="tag lg">Rocket League 24/7</span>' : vc ? '<span class="tag vc">Vice City 24/7</span>' : g3 ? '<span class="tag g3">GTA III 24/7</span>' : isDefault(s) ? '<span class="tag def">Default 24/7</span>' : '<span class="tag">Player hosted</span>') + '</td></tr>';
       }).join('');
     }
     renderRegions();

@@ -25,7 +25,8 @@ struct In
     float pedHeading;   // the avatar's heading now (degrees)
     float staleMs;      // ms since the last sync
     float intervalMs;   // their send interval (ms, 0 = unknown)
-    bool  shooting;     // SYNC_SHOOTING / a shot in the last 600 ms
+    bool  shooting;     // SYNC_SHOOTING / a shot in the last 600 ms (5.02.96: or X2_AIMING, gun up)
+    float stick;        // 5.02.96: their on-foot joystick push 0..1 (X2_STICK), 0 = not sent
     float aimDir[2];    // where they shoot (0,0 = unknown)
     float dt;           // frame time (s)
     // the last walk objective
@@ -72,6 +73,11 @@ inline Out Step(const In& in)
     int g = GaitForSpeed(speed);
     if(frozen || speed < 0.12f) g = GAIT_STAND;
     else if(g == GAIT_STAND) g = GAIT_WALK;   // any real movement walks (a slow push used to stand + slide)
+    if(g != GAIT_STAND && in.stick > 0.0f)
+    {   // 5.02.96 (SA:COOP / SA MP X2_STICK): the gait follows their joystick - a light push walks, a full push runs,
+        // sprint only at sprint speed; the speed alone mixed walk and run while the stick stayed the same
+        g = in.stick < 0.55f ? GAIT_WALK : (speed >= 7.0f ? GAIT_SPRINT : GAIT_RUN);
+    }
 
     float dx, dy;
     if(speed > 0.3f) { dx = in.vel[0] / speed; dy = in.vel[1] / speed; }

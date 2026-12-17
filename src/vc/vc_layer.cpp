@@ -121,6 +121,11 @@ enum { PEDTYPE_CIVMALE = 4, MI_MALE01 = 7 };
 // ---- libGTAVC.so functions (by name) ------------------------------------------------------------------------------
 static void* (*FindPlayerPed)() = nullptr;
 static void* (*FindPlayerVehicle)() = nullptr;
+// 5.02.96: the joystick and the aim button of the local player (CPad, same names in libGTAVC.so and libR1.so)
+static void*   (*PadGetPad)(int) = nullptr;
+static int16_t (*PadWalkLR)(void*) = nullptr;
+static int16_t (*PadWalkUD)(void*) = nullptr;
+static bool    (*PadTarget)(void*) = nullptr;
 // 4.13.38: RenderWare + CSprite2d for the Vice City title images
 struct RwImage { int32_t flags, width, height, depth, stride; uint8_t* cpPixels; void* palette; };
 static RwImage* (*RwImageCreate)(int, int, int) = nullptr;
@@ -423,6 +428,8 @@ struct Remote
     uint32_t rgba = 0xFFFFFFFF;
     bool    hasSync = false;
     float   target[3] = {0, 0, 0}, cur[3] = {0, 0, 0}, vel[3] = {0, 0, 0};
+    float   stick = 0;            // 5.02.96: their joystick push 0..1 (X2_STICK)
+    bool    aiming = false;       // 5.02.96: gun up (X2_AIMING)
     uint64_t at = 0;              // when the last sync came
     float   heading = 0;          // degrees
     bool    inCar = false;
@@ -793,6 +800,13 @@ public:
             memcpy(r.carFwd, ext->carFwd, 12); memcpy(r.carUp, ext->carUp, 12);
             r.hasVeh = ext->hasVeh != 0; r.vehOwner = ext->hasVeh ? ext->vehOwner : -1; r.vehSeat = ext->vehSeat;
             r.interior = ext->hasX2 ? ext->interior : 0;
+            r.stick = 0; r.aiming = false;
+            if(ext->hasX2 && (ext->x2flags & X2_STICK))
+            {   // 5.02.96: walk / run from their joystick like San Andreas
+                const float sx = ext->stickX / 127.0f, sy = ext->stickY / 127.0f, m = sqrtf(sx * sx + sy * sy);
+                r.stick = m > 1.0f ? 1.0f : m;
+            }
+            if(ext->hasX2 && (ext->x2flags & X2_AIMING) && !r.inCar) r.aiming = true;
         }
         else if(r.hasSync && oldAt && now > oldAt)
         {   // an old phone: velocity from the position change
@@ -1415,7 +1429,8 @@ static void UpdateRemotes(uint64_t now, float dt)
         pin.heading = r.heading;
         { const float* fw = MatFwd(ped); float h = atan2f(-fw[0], fw[1]) * 57.2957795f; pin.pedHeading = h < 0 ? h + 360.0f : h; }
         pin.staleMs = (float)(now - r.at); pin.intervalMs = r.interval;
-        pin.shooting = (r.flags & SYNC_SHOOTING) || now - r.lastShot < 600;
+        pin.shooting = (r.flags & SYNC_SHOOTING) || now - r.lastShot < 600 || (r.aiming && r.weapon > 0);   // 5.02.96: + gun up
+        pin.stick = r.stick;
         if(now - r.lastShot < 600) { pin.aimDir[0] = r.shotDir[0]; pin.aimDir[1] = r.shotDir[1]; }
         else if(r.aim[0] != 0 || r.aim[1] != 0) { pin.aimDir[0] = r.aim[0] - tgt[0]; pin.aimDir[1] = r.aim[1] - tgt[1]; }
         pin.dt = dt; pin.lastGait = r.gotoMode; memcpy(pin.lastGoal, r.lastGoto, 8);
@@ -1600,6 +1615,21 @@ static void SendMySync(uint64_t now)
     }
     e.ver = MP_SYNC_EXT_VER; e.time = (uint32_t)now;
     e.hasX2 = 1; e.x2flags = X2_SHOTSYNC; e.interior = (uint8_t)(pCurrArea ? *pCurrArea : 0);
+    if(!car && PadGetPad)
+    {   // 5.02.96: the joystick (the others walk / run like you push it) and the aim button (gun up, facing the aim)
+        void* pad = PadGetPad(0);
+        if(pad && PadWalkLR && PadWalkUD)
+        {
+            int sx = PadWalkLR(pad), sy = PadWalkUD(pad);
+            if(sx < -127) sx = -127; if(sx > 127) sx = 127; if(sy < -127) sy = -127; if(sy > 127) sy = 127;
+            if(sx > 6 || sx < -6 || sy > 6 || sy < -6) { e.x2flags |= X2_STICK; e.stickX = (int8_t)sx; e.stickY = (int8_t)sy; }
+        }
+        if(pad && PadTarget && s_nMyWeapon > 0 && PadTarget(pad))
+        {
+            e.x2flags |= X2_AIMING;
+            if(!(p.d.flags & SYNC_SHOOTING)) { p.d.aim[0] = pos[0] + fw[0] * 25.f; p.d.aim[1] = pos[1] + fw[1] * 25.f; p.d.aim[2] = pos[2] + 0.5f; }
+        }
+    }
     uint8_t buf[MP_SYNC_MAX_LEN];
     memcpy(buf, &p, sizeof(p));
     const int n = MP_EncodeSyncExt(e, buf + sizeof(PktSync));
@@ -2676,6 +2706,10 @@ bool Start()
     int missing = 0;
     if(!Sym(FindPlayerPed, "_Z13FindPlayerPedv", missing)) { logger->Error(MP_LN ": FindPlayerPed not found - this " MP_LIB " is not supported, MP stays off"); return false; }
     Sym(FindPlayerVehicle, "_Z17FindPlayerVehiclev", missing);
+    Sym(PadGetPad, "_ZN4CPad6GetPadEi", missing);   // 5.02.96: joystick + aim sync
+    Sym(PadWalkLR, "_ZN4CPad19GetPedWalkLeftRightEv", missing);
+    Sym(PadWalkUD, "_ZN4CPad16GetPedWalkUpDownEv", missing);
+    Sym(PadTarget, "_ZN4CPad9GetTargetEv", missing);
     Sym(GetPedRef, "_ZN6CPools9GetPedRefEP4CPed", missing);
     Sym(GetPed, "_ZN6CPools6GetPedEi", missing);
     Sym(PedTeleport, "_ZN4CPed8TeleportE7CVector", missing);

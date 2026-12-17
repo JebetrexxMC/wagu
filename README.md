@@ -129,8 +129,8 @@ Every 5 minutes the [NetWire 24/7 workflow](https://github.com/JebetrexxMC/wagu/
 |---|---|---|
 | [**MP 3.40.2 client**](https://github.com/JebetrexxMC/wagu/releases/latest) | The mod for your phone (libMP32.so + libMP64.so, MP folder, voice APK) | ~19 MB |
 | [**MP full**](https://github.com/JebetrexxMC/wagu/releases/latest) | Client + 24/7 server + HiveMQ kit | ~21 MB |
-| [**GTA III AML**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.8) | Official GTA III 1.8 with AML and libMP32.so inside (`GTA3.1.8.AML1.3.8.apk`, or `.Full.apk` with the game data) | ~52 MB / ~1.3 GB |
-| [**MP full package**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.8) | `MP-5.02.95-full.zip`: libs, the MP folder (broker.txt / broker2.txt / broker3.txt, all titles), VICE Loader, Moquil, MP Voice, MP Textdraw Editor, install.txt | ~333 MB |
+| [**GTA III AML**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.9) | Official GTA III 1.8 with AML and libMP32.so inside (`GTA3.1.8.AML1.3.9.apk`, or `.Full.apk` with the game data) | ~52 MB / ~1.3 GB |
+| [**MP full package**](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.9) | `MP-5.02.96-full.zip`: libs, the MP folder (broker.txt / broker2.txt / broker3.txt, all titles), VICE Loader, Moquil, MP Voice, MP Textdraw Editor, install.txt | ~333 MB |
 | [All versions / changelogs](https://mpsamp-open.github.io/#versions) | Every release with its changelog on the website | |
 
 **Package: HiveMQ + OpenJDK Java 21 + Android NDK r30 linux + more** (release [`Assets-1-2-3`](https://github.com/JebetrexxMC/wagu/releases/tag/Assets-1-2-3), about 1.8 GB in total)
@@ -817,9 +817,9 @@ The same `libMP32.so` also runs in the official GTA III 1.8 for Android (`com.ro
 `libR1.so`) with AML (5.02.86+). A GTA III phone only joins GTA III servers; San Andreas and Vice City
 phones never see them.
 
-- **Install**: install `GTA3.1.8.AML1.3.8.apk` (about 52 MB: on first start it shows **Downloading OBB from GitHub** and gets the 1.3 GB OBB from the [gta3-data release](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-data), with resume after a lost connection) or
-  `GTA3.1.8.AML1.3.8.Full.apk` (data inside) from the
-  [gta3-aml release](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.8). AML and `libMP32.so`
+- **Install**: install `GTA3.1.8.AML1.3.9.apk` (about 52 MB: on first start it shows **Downloading OBB from GitHub** and gets the 1.3 GB OBB from the [gta3-data release](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-data), with resume after a lost connection) or
+  `GTA3.1.8.AML1.3.9.Full.apk` (data inside) from the
+  [gta3-aml release](https://github.com/JebetrexxMC/wagu/releases/tag/gta3-aml-1.3.9). AML and `libMP32.so`
   are already inside. Your own mods go in `Android/data/com.rockstar.gta3/mods/`
   (see [gta3aml/official/mods/README.txt](gta3aml/official/mods/README.txt)). Optional: copy the MP folder
   to `Android/data/com.rockstar.gta3/files/TYFMC/MP/`.
@@ -894,6 +894,12 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 - Test: `test/sampgate_test.cpp` (against a real omp-server 1.6.7), Docker: [docker/README.md](docker/README.md).
 
 ## Changelog
+
+### GTA III AML 1.3.9 + MP 5.02.96: joystick walk / run and aim sync in Vice City and GTA III, Rocket League cyan with icons
+
+- Vice City and GTA III now send the on-foot joystick (`X2_STICK`, from `CPad::GetPedWalkLeftRight / UpDown`) like San Andreas and SA:COOP: the other players walk when you push the stick a little and run when you push it all the way (sprint at sprint speed). Before, the gait was only guessed from the speed, so it switched between walk and run while the stick stayed the same.
+- Vice City and GTA III send the aim button too (`X2_AIMING`, `CPad::GetTarget`): with a gun up, the others see you face where you aim and walk instead of running off, like when you shoot.
+- Server list: **Rocket League** is cyan now (was teal) in the game and on the website, and every featured server has its icon: in the game a small icon in front of the name (default = star, Brief Case War = briefcase, MW3 = crosshair, Roleplay = city, Day Z = hand, Rocket League = ball); on [mpsamp-open.github.io](https://mpsamp-open.github.io/#servers) Rocket League has a cyan row, a ball icon and a **Rocket League 24/7** tag, and the default, Vice City and GTA III rows have icons too.
 
 ### GTA III AML 1.3.8 + MP 5.02.95: no kick in mission cutscenes / semi cutscenes, small APK downloads the OBB from GitHub
 

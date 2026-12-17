@@ -177,6 +177,10 @@ tbody tr:not(.skel):not(.empty):hover{background:#241d17}
 .servers tr.g3{background:linear-gradient(90deg,rgba(240,180,0,.38),rgba(120,80,0,.14));outline:2px solid #f0b400;outline-offset:-2px}
 .servers tr.g3 .sname{color:#fff4c2}
 .tag.g3{background:#c99400;color:#111;border-color:#f0b400}
+/* 5.02.96: Rocket League row - cyan highlight + outline + ball icon */
+.servers tr.lg{background:linear-gradient(90deg,rgba(34,230,255,.38),rgba(8,70,100,.12));outline:2px solid #22e6ff;outline-offset:-2px}
+.servers tr.lg .sname{color:#e0fbff}
+.tag.lg{background:#0891b2;color:#fff;border-color:#22e6ff}
 
 /* 3.04.6: version history - only the latest version is downloadable */
 .vwarn{margin:18px 0 22px;padding:14px 16px;border:1px solid #6b2a1f;background:#2a1410;border-radius:var(--r);color:#f3d6cc;max-width:80ch}

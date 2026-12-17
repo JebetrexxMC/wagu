@@ -388,8 +388,42 @@ static void LSetFav(const char* name, int port, bool on)
     if(FILE* f = fopen(path, "w")) { for(auto& k : s_Favs) fprintf(f, "%s\n", k.c_str()); fclose(f); }
 }
 
+// 5.02.96: a small gamemode icon in front of every featured server name (like the website's row icons):
+// default = star, Brief Case War = briefcase, MW3 = crosshair, Roleplay = city, Day Z = hand print, Rocket League = ball
+static void LFeatIcon(ImDrawList* dl, int kind, ImVec2 c, float r, ImU32 col)
+{
+    const ImU32 bg = IM_COL32(12, 14, 18, 230), w = IM_COL32(245, 247, 250, 255);
+    const float t = fmaxf(1.5f, r * 0.14f);
+    dl->AddRectFilled(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), bg, r * 0.35f);
+    dl->AddRect(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), col, r * 0.35f, 0, t);
+    const float q = r * 0.62f;
+    switch(kind)
+    {
+    case 0: { ImVec2 p[10]; for(int k = 0; k < 10; ++k) { float a = -IM_PI * 0.5f + k * IM_PI / 5, rr = (k & 1) ? q * 0.45f : q; p[k] = ImVec2(c.x + cosf(a) * rr, c.y + sinf(a) * rr); }
+              for(int k = 0; k < 10; ++k) dl->AddTriangleFilled(c, p[k], p[(k + 1) % 10], col); break; }
+    case 3: dl->AddRectFilled(ImVec2(c.x - q, c.y - q * 0.45f), ImVec2(c.x + q, c.y + q * 0.75f), col, r * 0.12f);
+            dl->AddRect(ImVec2(c.x - q * 0.38f, c.y - q * 0.85f), ImVec2(c.x + q * 0.38f, c.y - q * 0.45f), col, r * 0.1f, 0, t);
+            dl->AddRectFilled(ImVec2(c.x - q * 0.16f, c.y - q * 0.05f), ImVec2(c.x + q * 0.16f, c.y + q * 0.25f), bg); break;
+    case 4: dl->AddCircle(c, q * 0.7f, col, 20, t);
+            dl->AddLine(ImVec2(c.x - q, c.y), ImVec2(c.x - q * 0.3f, c.y), col, t); dl->AddLine(ImVec2(c.x + q * 0.3f, c.y), ImVec2(c.x + q, c.y), col, t);
+            dl->AddLine(ImVec2(c.x, c.y - q), ImVec2(c.x, c.y - q * 0.3f), col, t); dl->AddLine(ImVec2(c.x, c.y + q * 0.3f), ImVec2(c.x, c.y + q), col, t);
+            dl->AddCircleFilled(c, t * 0.8f, col); break;
+    case 5: dl->AddRectFilled(ImVec2(c.x - q, c.y - q * 0.1f), ImVec2(c.x - q * 0.45f, c.y + q), col);
+            dl->AddRectFilled(ImVec2(c.x - q * 0.3f, c.y - q), ImVec2(c.x + q * 0.2f, c.y + q), col);
+            dl->AddRectFilled(ImVec2(c.x + q * 0.35f, c.y - q * 0.45f), ImVec2(c.x + q, c.y + q), col); break;
+    case 6: dl->AddCircleFilled(ImVec2(c.x, c.y + q * 0.25f), q * 0.5f, col, 16);
+            for(int k = 0; k < 4; ++k) { float x = c.x - q * 0.6f + k * q * 0.4f; dl->AddLine(ImVec2(x, c.y), ImVec2(x + (k - 1.5f) * q * 0.12f, c.y - q * 0.85f), col, t * 1.4f); }
+            dl->AddLine(ImVec2(c.x + q * 0.45f, c.y + q * 0.3f), ImVec2(c.x + q, c.y - q * 0.1f), col, t * 1.4f); break;
+    case 7: { dl->AddCircleFilled(c, q, w, 20); ImVec2 p[5]; for(int k = 0; k < 5; ++k) { float a = -IM_PI * 0.5f + k * IM_PI * 0.4f; p[k] = ImVec2(c.x + cosf(a) * q * 0.38f, c.y + sinf(a) * q * 0.38f); }
+              dl->AddConvexPolyFilled(p, 5, IM_COL32(20, 28, 40, 255));
+              for(int k = 0; k < 5; ++k) dl->AddLine(p[k], ImVec2(c.x + (p[k].x - c.x) * 2.5f, c.y + (p[k].y - c.y) * 2.5f), IM_COL32(20, 28, 40, 255), t * 0.8f);
+              dl->AddCircle(c, q, col, 20, t * 0.8f); break; }
+    default: break;
+    }
+}
 static ImU32 LModeColor(const LRow& r)
 {
+    if(r.kind == 7) return IM_COL32(34, 230, 255, 255);   // 5.02.96: Rocket League = cyan (was teal), like the website
     if(r.modeCol > 0 && r.modeCol < kModeColCount) return kModeCols[r.modeCol].col;
     switch(r.kind) { case 0: return IM_COL32(176, 34, 28, 235); case 3: return kModeCols[2].col; case 4: return kModeCols[3].col; case 5: return kModeCols[4].col; case 6: return kModeCols[5].col; case 7: return kModeCols[9].col; }
     // auto: a stable colour from the gamemode name
@@ -1548,6 +1582,7 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
             dl->PushClipRect(ImVec2(a.x + cName, a.y), ImVec2(a.x + cMode - UI::S(10), a.y + rowH), true);
             float nx = a.x + cName;
             if(r.on) { dl->AddCircleFilled(ImVec2(nx + UI::S(7), a.y + rowH * 0.5f), UI::S(6), IM_COL32(90, 200, 90, 255)); nx += UI::S(22); }
+            if(r.kind == 0 || (r.kind >= 3 && r.kind <= 7)) { const float ir = UI::S(13); LFeatIcon(dl, r.kind, ImVec2(nx + ir, a.y + rowH * 0.5f), ir, LModeColor(r)); nx += ir * 2 + UI::S(10); }   // 5.02.96
             if(LIsFav(r.name, r.port)) { LStar(dl, ImVec2(nx + UI::S(9), a.y + rowH * 0.5f), UI::S(9), IM_COL32(240, 200, 60, 255), true); nx += UI::S(24); }
             char nm[80]; snprintf(nm, sizeof(nm), "%s%s", r.kind == 0 ? MP_DEFAULT_DISPLAY_NAME : r.name, r.kind == 0 ? "  (default)" : (r.mine ? "  (yours)" : ""));   // 5.02.31: Broker MQQ
             dl->AddText(ImVec2(nx, ty), nameCol, nm);
