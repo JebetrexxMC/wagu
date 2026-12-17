@@ -55,7 +55,8 @@ cp "$HERE/mods_README.txt" "$WORK/re3/android/launcher/app/src/main/assets/AML_m
 echo "== 4/4 Gradle assembleStandardRelease"
 ( cd "$WORK/re3/android/launcher"
   chmod +x gradlew
-  GTA3AML_NDK="$NDK_HOME" ./gradlew -q --no-daemon assembleStandardRelease )
+  NDK_VER=$(sed -n 's/^Pkg.Revision *= *//p' "$NDK_HOME/source.properties" | tr -d ' \r')
+  GTA3AML_NDK="$NDK_HOME" GTA3AML_NDK_VER="$NDK_VER" ./gradlew -q --no-daemon assembleStandardRelease )
 APK=$(ls "$WORK"/re3/android/launcher/app/build/outputs/apk/standard/release/*.apk | head -1)
 
 if [ -n "${KEYSTORE:-}" ] && [ -n "${KEYPASS:-}" ]; then

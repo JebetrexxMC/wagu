@@ -34,7 +34,7 @@ edit(app / "build.gradle", [
     ("        ndkVersion '27.2.12479018'\n", ""),
     ("    compileSdk 35\n",
      "    compileSdk 35\n"
-     "    if (System.getenv('GTA3AML_NDK')) { ndkPath System.getenv('GTA3AML_NDK') } else { ndkVersion '27.2.12479018' }\n"),
+     "    if (System.getenv('GTA3AML_NDK')) { ndkPath System.getenv('GTA3AML_NDK'); ndkVersion System.getenv('GTA3AML_NDK_VER') } else { ndkVersion '27.2.12479018' }\n"),
     ('"GAME_FOLDER_NAME", "\\"re3GTA\\""', '"GAME_FOLDER_NAME", "\\"GTA3AML\\""'),
     ("cppFlags '-O3', '-fvisibility=hidden'", "cppFlags '-O3', '-fvisibility=default'"),
 ])
