@@ -18,6 +18,7 @@ The game renders at the full surface size, so the picture fills the whole screen
 ## Full APK (APK + OBB, no file manager needed)
 `GTA3.1.8.AML1.2.Full.apk` (about 1.3 GB) has the OBB inside. On first start a setup screen
 (`installer/ObbSetup.java`) copies it to `Android/obb/com.rockstar.gta3/` with a progress bar, then starts the game.
+It also installs the bundled mods (`assets/gta3aml/mods/`, now `libGTA3Starter.so`) into `Android/data/com.rockstar.gta3/mods/`, once.
 The app writes its own OBB folder, so this works on Android 11 to 14 without ZArchiver. Needs about 1.4 GB free on top of the APK.
 Same signing key as the small APK.
 

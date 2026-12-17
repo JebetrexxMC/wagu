@@ -71,6 +71,8 @@ with zipfile.ZipFile(out_apk, "w") as out:
     add(out, "classes2.dex", open(f"{work}/dex2/classes.dex", "rb").read())
     add(out, "lib/armeabi-v7a/libAML.so", open(aml_so, "rb").read())
     if obb:
+        for m in sorted(glob.glob(f"{here}/mods/*.so")):  # installed into Android/data/com.rockstar.gta3/mods/ by ObbSetup
+            add(out, "assets/gta3aml/mods/" + os.path.basename(m), open(m, "rb").read())
         zi = zipfile.ZipInfo("assets/gta3aml/main.5.com.rockstar.gta3.obb", (2019, 5, 15, 12, 13, 0)); zi.external_attr = 0o644 << 16
         with open(obb, "rb") as f, out.open(zi, "w", force_zip64=True) as w:
             shutil.copyfileobj(f, w, 1 << 24)

@@ -841,6 +841,8 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 ### GTA III AML 1.2: fullscreen
 - No more side black bar on 18:9 / 19.5:9 / 20:9 phones: `android.max_aspect` and `maxAspectRatio` 3.0, `resizeableActivity`.
 - Draws under the camera cutout and hides the status and navigation bars (`installer/Immersive.java`), again after every swipe and focus change.
+- The Full APK has `libGTA3Starter.so` inside (`assets/gta3aml/mods/`). The first-run setup puts it in `Android/data/com.rockstar.gta3/mods/` by itself, once (a mod you turned off or deleted stays that way).
+- Full pack `GTA3-AML-1.2-MP-5.02.86-Full.zip`: apks, libs (libMP32/64, libGTA3Starter, libAML), a ready mods folder and `install.txt`.
 - `inject_aml.py` builds the Small and Full APKs (`--full <obb>`). Same key as 1.1, so it installs as an update and keeps saves.
 
 ### MP 5.02.86: GTA III layer (III, SA, VC in one libMP)
