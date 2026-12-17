@@ -61,7 +61,10 @@ static bool NeonPendingJoin();   // mp_neon.inc
 static bool NativeTileWanted()
 {
     if(s_bMenuMp.load()) return false;
+    if(Game::LocalPed() > 0) return false;   // 5.02.88: a game is loaded = the pause menu (Resume): no tile there
     if(NeonOn()) return HUD::TitleMenuBroken() || NeonPaint::Failed();
+    // 5.02.88: ServerBrowserMode = default (no neon_mode.txt) = the game's own menu only, no [MultiPlayer] tile
+    if(s_nNeonMode == NEON_MODE_DEFAULT) return s_bMenuMpViaApi;
     return true;
 }
 static void MenuMpTap(void*)
@@ -712,7 +715,7 @@ void MP::DrawMenuMpFront()
     // its files could not be loaded
     const bool neonFallback = NeonOn() && (HUD::TitleMenuBroken() || NeonPaint::Failed());
     // 4.13.49 / 4.13.51: ServerBrowserMode = default shows it too (always)
-    const bool defaultBtn = s_nNeonMode == NEON_MODE_DEFAULT;
+    const bool defaultBtn = false;   // 5.02.88: default mode (no neon_mode.txt) shows no [MultiPlayer] tile
     if(s_nNeonMode != NEON_MODE_MP && !defaultBtn && !neonFallback && !s_bMenuMpViaApi) return;
     if(!s_bMenuMpOn || s_bMenuMpTile || s_bMenuMp.load() || !Game::IsMainMenuShown()) return;
     if(Game::LocalPed() > 0) return;   // 4.13.13: a game is loaded = the pause menu: no Multiplayer tile there

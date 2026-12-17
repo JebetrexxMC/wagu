@@ -244,14 +244,15 @@ enum { VT_SERVERS = 0, VT_ADD, VT_SETTINGS, VT_ABOUT, VT_LAN };   // 4.13.63: + 
 static int  s_nVTab = VT_SERVERS;
 static int  s_nVSel = -1;
 static char s_szAddHost[64] = "", s_szAddName[32] = "", s_szAddPass[MP_PASSWORD_LEN + 1] = "";
-static int  s_nAddPort = 7777;
+static int  s_nAddPort = MP_DEF_PORT;   // 5.02.88: 7779 in GTA III (was 7777)
 // launcher text fields go through the phone keyboard: these asks come back in PollTyping as ASK_L*
 static void LauncherConnect(const char* host, int port, const char* pass)
 {
-    MP_CopyStr(cfg.host, host, sizeof(cfg.host)); cfg.port = port > 0 && port < 65536 ? port : 7777;
+    MP_CopyStr(cfg.host, host, sizeof(cfg.host)); cfg.port = port > 0 && port < 65536 ? port : MP_DEF_PORT;
     MP_CopyStr(cfg.password, pass ? pass : "", sizeof(cfg.password));
     SaveSettings();
-    Chat(0xFF80FF80, "Joining %s:%d", cfg.host, cfg.port);
+    if(cfg.host[0] == '@') Chat(0xFF80FF80, "Joining %s", cfg.host + 1);
+    else Chat(0xFF80FF80, "Joining %s:%d", cfg.host, cfg.port);
     Reconnect();
     FloatMenu::ClosePage(FloatMenu::PAGE_SERVER);
 }
@@ -261,7 +262,7 @@ static void LoadVcServers()
     s_bListLoaded = true;
     char path[640]; snprintf(path, sizeof(path), "%s/" MP_LIST_FILE, s_szDataDir);   // Vice City servers only (not the SA list)
     ServerList::Load(path);
-    if(cfg.host[0] && ServerList::FindByHostPort(cfg.host, cfg.port) < 0) { ServerList::Add(MP_MY_SERVER, cfg.host, cfg.port, 0, cfg.password); ServerList::Save(); }
+    if(cfg.host[0] && cfg.host[0] != '@' && ServerList::FindByHostPort(cfg.host, cfg.port) < 0) { ServerList::Add(MP_MY_SERVER, cfg.host, cfg.port, 0, cfg.password); ServerList::Save(); }
     ServerList::Refresh();
 }
 static void LTitle(ImDrawList* dl, ImVec2 wp, ImVec2 ws, float titleH, bool* open)
@@ -276,6 +277,11 @@ static void LTitle(ImDrawList* dl, ImVec2 wp, ImVec2 ws, float titleH, bool* ope
     if(MPKit::ToolButton("close", MPKit::IC_CLOSE, nullptr, titleH)) *open = false;
     dl->AddLine(ImVec2(wp.x, wp.y + titleH), ImVec2(wp.x + ws.x, wp.y + titleH), MPKit::Line(), UI::S(1));
 }
+#ifdef MP_G3
+  #define VC_G3_LOBBY 1
+#else
+  #define VC_G3_LOBBY 0
+#endif
 static void LServers(float W, float H)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -290,6 +296,37 @@ static void LServers(float W, float H)
         ImGui::Dummy(ImVec2(W, ImGui::GetTextLineHeight() + UI::S(8)));
     }
     ImGui::BeginChild("##vcrows", ImVec2(W, H - ImGui::GetTextLineHeight() - UI::S(10)), false);
+#ifdef MP_G3
+    {   // 5.02.88: internet lobby GTA III servers (the 24/7 MP LAN Server - GTA III first) - tap twice to join
+        static int s_nLSel = -1;
+        const std::vector<LanServer>& lob = G3Lobby();
+        for(int i = 0; i < (int)lob.size(); ++i)
+        {
+            const LanServer& e = lob[i];
+            ImGui::PushID(1000 + i);
+            ImVec2 a = ImGui::GetCursorScreenPos();
+            const float w = ImGui::GetContentRegionAvail().x;
+            if(ImGui::InvisibleButton("##o", ImVec2(w, rowH)))
+            {
+                if(s_nLSel == i) { char h[40]; snprintf(h, sizeof(h), "@%s", e.name); LauncherConnect(h, e.port, ""); }
+                else { s_nLSel = i; s_nVSel = -1; }
+            }
+            const bool sel = s_nLSel == i;
+            if(sel) dl->AddRectFilled(a, ImVec2(a.x + w, a.y + rowH), IM_COL32(255, 255, 255, 225));
+            const ImU32 tc = sel ? IM_COL32(15, 15, 15, 255) : MPKit::Text();
+            const float ty = a.y + (rowH - ImGui::GetTextLineHeight()) * 0.5f;
+            char b[96];
+            dl->AddCircleFilled(ImVec2(a.x + UI::S(14), a.y + rowH * 0.5f), UI::S(5), IM_COL32(60, 160, 255, 255));
+            dl->AddText(ImVec2(a.x + UI::S(30), ty), tc, e.name);
+            snprintf(b, sizeof(b), "%d / %d", e.players, e.maxPlayers); dl->AddText(ImVec2(a.x + cPl, ty), tc, b);
+            if(e.ping >= 0) snprintf(b, sizeof(b), "%d", e.ping); else snprintf(b, sizeof(b), "-");
+            dl->AddText(ImVec2(a.x + cPing, ty), tc, b);
+            dl->AddText(ImVec2(a.x + cMode, ty), sel ? tc : MPKit::Dim(), e.dedicated ? "24/7" : "Internet");
+            ImGui::PopID();
+        }
+        if(lob.empty()) ImGui::TextDisabled(Online::IsConnected() ? "Internet lobby: looking for GTA III servers..." : "Internet lobby: connecting...");
+    }
+#endif
     const int n = ServerList::Count();
     for(int i = 0; i < n; ++i)
     {
@@ -318,7 +355,7 @@ static void LServers(float W, float H)
         dl->AddText(ImVec2(a.x + cMode, ty), sel ? tc : MPKit::Dim(), e->liveMode[0] ? e->liveMode : (e->mode[0] ? e->mode : "" MP_GNAME ""));
         ImGui::PopID();
     }
-    if(!n) ImGui::TextDisabled("No " MP_GNAME " servers yet. Add one in + Add server (mp_server --game " MP_GARG ").");
+    if(!n && !VC_G3_LOBBY) ImGui::TextDisabled("No " MP_GNAME " servers yet. Add one in + Add server (mp_server --game " MP_GARG ").");
     ImGui::EndChild();
 }
 // 4.13.63: VICE City LAN server - a separate Vice City server hosted by this phone (vc_overlay.inc)
@@ -434,8 +471,10 @@ static void RenderVcLauncher(void* openPtr)
     const float sideW = ImMax(UI::S(300), ws.x * 0.17f);
     {   // toolbar: page name ............ refresh  help
         const float y = wp.y + titleH + (tbH - btnH) * 0.5f, x = wp.x + UI::S(10) + sideW + UI::S(18);
-        static const char* kNames[] = { "" MP_GNAME " servers", "Add server", "Settings", "About" };
-        dl->AddText(ImVec2(x, y + (btnH - ImGui::GetTextLineHeight()) * 0.5f), IM_COL32_WHITE, kNames[s_nVTab]);
+        // 5.02.88: + the LAN tab (VT_LAN = 4 read past the table -> AddText(nullptr) -> SIGSEGV in strlen)
+        static const char* kNames[] = { "" MP_GNAME " servers", "Add server", "Settings", "About", "" MP_GNAME_LAN "" };
+        const int ti = s_nVTab >= 0 && s_nVTab < (int)(sizeof(kNames) / sizeof(kNames[0])) ? s_nVTab : 0;
+        dl->AddText(ImVec2(x, y + (btnH - ImGui::GetTextLineHeight()) * 0.5f), IM_COL32_WHITE, kNames[ti]);
         ImGui::SetCursorScreenPos(ImVec2(wp.x + ws.x - pad - btnH * 2 - UI::S(6), y));
         if(MPKit::ToolButton("refresh", MPKit::IC_REFRESH, nullptr, btnH)) ServerList::Refresh();
         ImGui::SameLine(0, UI::S(6));
@@ -811,7 +850,7 @@ static bool GuiInit(float sw, float sh)
 // CFont text buttons + text menus again ([ Chat ] [ Players ] [ MP ] [ Class ]). Set to true to try ImGui again.
 #ifdef MP_G3
 static constexpr bool kVcImGui = true;    // 5.02.87: GTA III draws ImGui through g3_rw.inc (the right vertex layout)
-static bool G3NativeForced();             // g3_ui.inc: files/TYFMC/MP/g3_native_ui = the native bar only
+static bool G3NativeForced();             // g3_ui.inc: true = the native bar (default; files/TYFMC/MP/g3_imgui = ImGui)
 #else
 static constexpr bool kVcImGui = false;
 #endif

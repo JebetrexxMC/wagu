@@ -36,8 +36,10 @@
 #include <sys/mman.h>
 #include <string>
 #include <vector>
+#include <algorithm>
 #include "../net/client.h"
 #include "../net/server.h"     // MP_NowMs
+#include "../net/online.h"     // 5.02.88: GTA III internet lobby + relay
 #include "../net/safezone.h"
 #include "../net/vcmp.h"      // 4.13.40: VC:MP-style gamemode (classes, teams, server cars)
 #ifdef MP_G3
@@ -149,6 +151,7 @@ static void  (*FontSetScale)(float, float) = nullptr;
 static void  (*FontSetColor)(const CRGBA*) = nullptr;
 static void  (*FontSetDropColor)(const CRGBA*) = nullptr;
 static void  (*FontSetDropShadow)(short) = nullptr;
+static void  (*FontSetAlphaFade)(float) = nullptr;   // 5.02.88: GTA III scales SetColor alpha by Details.alphaFade (HUD fades leave it low -> only the black shadow showed)
 static void  (*FontSetStyle)(short) = nullptr;
 static void  (*FontSetJustifyOn)() = nullptr;
 static void  (*FontPrint)(float, float, uint16_t*) = nullptr;
@@ -695,7 +698,25 @@ public:
         Chat(0xFF6060FF, "Join refused: %s", why);
         DropAll(); s_nNextJoin = MP_NowMs() + 30000;
     }
-    void OnConnectFailed() override { Chat(0xFF6060FF, "No answer from %s:%d", cfg.host, cfg.port); s_nNextJoin = MP_NowMs() + 15000; }
+    void OnConnectFailed() override
+    {
+        Chat(0xFF6060FF, "No answer from %s:%d", cfg.host[0] ? cfg.host : "the internet lobby server", cfg.port);
+        s_nNextJoin = MP_NowMs() + 15000;
+#ifdef MP_G3
+        // 5.02.88: your own server on another port (mp_server's default is 7777, GTA III's 7779): try the other one once
+        static char s_last[128] = ""; static int s_tries = 0;
+        if(cfg.host[0] && cfg.host[0] != '@' && !Online::IsRelayIp(cfg.host))
+        {
+            if(strcmp(s_last, cfg.host)) { MP_CopyStr(s_last, cfg.host, sizeof(s_last)); s_tries = 0; }
+            if(s_tries < 1 && (cfg.port == 7779 || cfg.port == 7777))
+            {
+                ++s_tries; cfg.port = cfg.port == 7779 ? 7777 : 7779;
+                Chat(0xFFC0C0C0, "Trying %s:%d", cfg.host, cfg.port);
+                s_bJoinTried = false; s_nNextJoin = MP_NowMs() + 1500;
+            }
+        }
+#endif
+    }
     void OnLostConnection() override { Chat(0xFF6060FF, "Lost the connection - joining again"); DropAll(); s_nNextJoin = MP_NowMs() + 5000; }
     void OnPlayerJoin(const PktPlayerJoin& p) override
     {
@@ -797,6 +818,22 @@ public:
         case AACT_PAY:      if(a.amount > 0) Cmd(OP_ADD_SCORE, "ii", 0, a.amount); Chat(0xFF80FF80, "%s %d (%s)", a.amount > 0 ? "Got $" : "Sent $", a.amount > 0 ? a.amount : -a.amount, t); break;
         default: if(t[0]) Chat(0xFF60C0FF, "%s", t); break;
         }
+    }
+    // 5.02.88: SA syncs that GTA III has too - server notifications (as a chat line) and the kick wait
+    void OnNotify(const uint8_t* data, int len) override
+    {
+        if(!data || len < (int)sizeof(PktNotify)) return;
+        PktNotify n; memcpy(&n, data, sizeof(n));
+        if(n.op != NOTIFY_SHOW) return;
+        n.title[sizeof(n.title) - 1] = 0; n.text[sizeof(n.text) - 1] = 0; n.sender[sizeof(n.sender) - 1] = 0;
+        if(n.title[0]) Chat(0xFF80E0FF, "[%s] %s", n.title, n.text);
+        else if(n.text[0]) Chat(0xFF80E0FF, "%s", n.text);
+    }
+    void OnKickWait(int seconds) override
+    {
+        if(seconds <= 0) return;
+        Chat(0xFF6060FF, "You can join again in %d s", seconds);
+        s_nNextJoin = MP_NowMs() + (uint64_t)seconds * 1000;
     }
     void OnKicked(const PktKicked& k) override
     {
@@ -1862,6 +1899,87 @@ static void VcmpProcess(uint64_t now)
     VcmpCars(now);
 }
 
+#ifdef MP_G3
+// ---- 5.02.88: GTA III internet lobby (same lobby as San Andreas / Vice City, GTA III servers only) ----------------
+// Host= empty     -> auto-join the 24/7 "MP LAN Server - GTA III" from the internet lobby (like SA's default server)
+// Host=@<name>    -> join that internet lobby server by name (relay IPs change every session)
+// Host=<ip>       -> join that address straight (LAN / own server)
+static std::vector<LanServer> s_G3Lobby;
+static uint64_t s_nG3LobbyAt = 0;
+static bool s_bG3LobbyMsg = false;
+static bool G3TagIsIII(const char* t) { return t && !strncasecmp(t, MP_GAME_III_TAG, 3) && (t[3] == 0 || t[3] == ','); }
+static bool G3IsIIIServer(const LanServer& s)
+{
+    if(s.tags[0]) return G3TagIsIII(s.tags);
+    std::string d;
+    if(s.token && Online::Details(s.token, d) && !d.compare(0, 3, "v1|"))
+    {
+        size_t at = 3;   // v1|cc|modeCol|mode|tags|desc|players
+        for(int i = 0; i < 3 && at != std::string::npos; ++i) { at = d.find('|', at); if(at != std::string::npos) ++at; }
+        if(at != std::string::npos) return G3TagIsIII(d.c_str() + at);
+    }
+    return !strcasecmp(s.name, MP_G3_LAN_NAME) || !strcasecmp(s.name, "Liberty City LAN server");
+}
+static const std::vector<LanServer>& G3Lobby()
+{
+    const uint64_t now = MP_NowMs();
+    if(!s_nG3LobbyAt || now - s_nG3LobbyAt >= 1000)
+    {
+        s_nG3LobbyAt = now;
+        s_G3Lobby.clear();
+        for(const LanServer& s : Online::Snapshot()) if(s.token && G3IsIIIServer(s)) s_G3Lobby.push_back(s);
+        // the 24/7 server first, then by players
+        std::stable_sort(s_G3Lobby.begin(), s_G3Lobby.end(), [](const LanServer& a, const LanServer& b) {
+            const bool da = !strcasecmp(a.name, MP_G3_LAN_NAME) && a.dedicated, db = !strcasecmp(b.name, MP_G3_LAN_NAME) && b.dedicated;
+            if(da != db) return da;
+            if(a.dedicated != b.dedicated) return a.dedicated > b.dedicated;
+            return a.players > b.players; });
+    }
+    return s_G3Lobby;
+}
+static bool G3FindLobby(const char* name, LanServer* out)
+{
+    const LanServer* best = nullptr;
+    for(const LanServer& s : G3Lobby()) if(!strcasecmp(s.name, name) && (!best || (s.dedicated && !best->dedicated))) best = &s;
+    if(best && out) *out = *best;
+    return best != nullptr;
+}
+static void G3Join(uint64_t now)
+{
+    char host[128]; int port = cfg.port; uint16_t via = 0;
+    const char* want = cfg.host[0] == '@' ? cfg.host + 1 : (!cfg.host[0] ? MP_G3_LAN_NAME : nullptr);
+    char label[96];
+    if(want)
+    {
+        LanServer sv;
+        if(!G3FindLobby(want, &sv))
+        {
+            if(!s_bG3LobbyMsg) { Chat(0xFFC0C0C0, "MP " MP_GNAME ": looking for %s in the internet lobby...", want); s_bG3LobbyMsg = true; }
+            s_nNextJoin = now + 2000;
+            return;
+        }
+        s_bG3LobbyMsg = false;
+        MP_CopyStr(host, sv.ip, sizeof(host)); port = sv.port;
+        MP_CopyStr(label, sv.name, sizeof(label));
+    }
+    else { MP_CopyStr(host, cfg.host, sizeof(host)); snprintf(label, sizeof(label), "%s:%d", cfg.host, cfg.port); }
+    if(Online::IsRelayIp(host))
+    {
+        if(!Online::OpenProxy(host, (uint16_t)port, &via)) { s_nG3LobbyAt = 0; s_nNextJoin = now + 3000; return; }
+        uint32_t dip = 0; int drtt = -1;
+        if(Online::DirectAddr(host, (uint16_t)port, &dip, &drtt)) { s_Client.SetDirect(dip, via); logger->Info(MP_LN ": direct UDP to %s (%d ms)", label, drtt); }
+        else s_Client.SetDirect(0, 0);
+    }
+    else s_Client.SetDirect(0, 0);
+    if(!s_bJoinTried) Chat(0xFFFFFFFF, "MP " MP_GNAME ": joining %s as %s", label, cfg.name);
+    s_bJoinTried = true;
+    s_Client.SetGame(MP_GAME_ID);
+    s_Client.SetJoinPassword(cfg.password);
+    s_Client.Connect(host, (uint16_t)port, cfg.name, 0, 0, via);
+    s_nNextJoin = now + 20000;
+}
+#endif
+
 static void Process()
 {
     const uint64_t now = MP_NowMs();
@@ -1872,6 +1990,10 @@ static void Process()
     s_nMyChar = MyChar();
     VoiceProcess();   // 4.13.54
 
+#ifdef MP_G3
+    if(!s_bManualOff && s_Client.GetState() == NET_DISCONNECTED && now >= s_nNextJoin) G3Join(now);
+    else
+#endif
     if(cfg.host[0] && !s_bManualOff && s_Client.GetState() == NET_DISCONNECTED && now >= s_nNextJoin)
     {
         if(!s_bJoinTried) Chat(0xFFFFFFFF, "MP " MP_GNAME ": joining %s:%d as %s", cfg.host, cfg.port, cfg.name);
@@ -1901,6 +2023,7 @@ static void Text(float x, float y, const char* s, uint32_t abgr)
     for(; s[i] && i < 255; ++i) w[i] = (uint8_t)s[i];
     w[i] = 0;
     CRGBA c = { (uint8_t)(abgr), (uint8_t)(abgr >> 8), (uint8_t)(abgr >> 16), (uint8_t)(abgr >> 24) };
+    if(FontSetAlphaFade) FontSetAlphaFade(255.0f);
     if(FontSetColor) FontSetColor(&c);
     FontPrint(x, y, w);
 }
@@ -2052,7 +2175,11 @@ static void DrawTitles(float sw, float sh, bool online, uint64_t now)
         return;
     }
     // joining (or the first 6 s in the game): title2.png at the top
+#ifdef MP_G3
+    const bool joining = !online && !s_bManualOff;   // 5.02.88: empty Host = the 24/7 GTA III server from the lobby
+#else
     const bool joining = !online && cfg.host[0] && !s_bManualOff;
+#endif
     if(joining || now - s_nFirstFrame < 6000)
         DrawImage(s_ImgTitle, "title2.png", sw * 0.5f, sh * 0.13f, sw * 0.36f, sh * 0.20f, 1.0f);
 }
@@ -2228,6 +2355,7 @@ static void Draw()
     const bool online = Online();
     DrawTitles(sw, sh, online, MP_NowMs());
     if(FontSetBgOff) FontSetBgOff();
+    if(FontSetAlphaFade) FontSetAlphaFade(255.0f);
     if(FontSetDropColor) { static const CRGBA kDrop = { 0, 0, 0, 255 }; FontSetDropColor(&kDrop); }
     if(online) DrawTextDraws(sw, sh);
     if(FontSetStyle) FontSetStyle(1);
@@ -2311,8 +2439,9 @@ static void Draw()
     }
 #ifdef MP_G3
     // 5.02.87: the San Andreas ImGui interface (icon bar, drag, launcher, pages) through g3_rw.inc; the native icon
-    // bar (g3_ui.inc) only if ImGui can't start or files/TYFMC/MP/g3_native_ui exists
+    // bar (g3_ui.inc) by default since 5.02.88; files/TYFMC/MP/g3_imgui = ImGui
     s_nG3GameFrameAt = MP_NowMs();
+    G3DrawJoinScreen(sw, sh);   // 5.02.88: SA-style black join screen + Lua loading stage
     if(!GuiFrame(sw, sh, online)) G3DrawGame(sw, sh);
 #else
     GuiFrame(sw, sh, online);   // 4.13.54: ImGui on top of the game's HUD
@@ -2440,6 +2569,7 @@ bool Start()
     Sym(FontSetColor, "_ZN5CFont8SetColorE5CRGBA", missing);
     Sym(FontSetDropColor, "_ZN5CFont12SetDropColorE5CRGBA", missing);
     Sym(FontSetDropShadow, "_ZN5CFont21SetDropShadowPositionEs", missing);
+    FontSetAlphaFade = (decltype(FontSetAlphaFade))aml->GetSym(s_hGame, "_ZN5CFont12SetAlphaFadeEf");   // optional
     Sym(FontSetStyle, "_ZN5CFont12SetFontStyleEs", missing);
     Sym(FontSetJustifyOn, "_ZN5CFont12SetJustifyOnEv", missing);
     Sym(FontSetCentreOn, "_ZN5CFont11SetCentreOnEv", missing);
@@ -2507,6 +2637,11 @@ bool Start()
     if(aml->GetSym(s_hGame, "_ZN4CHud4DrawEv")) HOOKSYM(VC_CHud_Draw, s_hGame, "_ZN4CHud4DrawEv");
 #ifdef MP_G3
     G3UiStart();   // 5.02.86
+    {   // 5.02.88: internet lobby + relay, so GTA III sees and joins the 24/7 GTA III server by itself
+        char bf[640]; snprintf(bf, sizeof(bf), "%s/broker.txt", s_szDataDir);
+        Online::SetRegionPrefs(REGION_ASIA, true);
+        Online::Start(bf);
+    }
 #endif
     // 4.13.37: bullet / projectile / explosion / fire sync (each one only when the game has the function)
     int hooks = 0;

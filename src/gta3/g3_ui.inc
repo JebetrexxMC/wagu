@@ -9,11 +9,11 @@
 //   are the same ImGui windows as in San Andreas, and they can be dragged.
 //   The ML icon opens MonetLoader: its status and an ImGui AML mods page (switch mods on / off).
 //
-// The native bar below is only the fallback (ImGui can't start, or the file files/TYFMC/MP/g3_native_ui exists):
+// 5.02.88: the native bar below is the gameplay default (files/TYFMC/MP/g3_imgui = the ImGui bar instead):
 // the same four icons (no labels), drawn as shapes through the same RenderWare 2D path (g3_rw.inc G3DrawList), with
 // the panels drawn by CSprite2d::DrawRect + CFont. It can be dragged too.
 //
-//   in the main menu / pause menu (CMenuManager::DrawFrontEnd): the same floating icon bar (native, draggable)
+//   in the main menu / pause menu (CMenuManager::DrawFrontEnd): nothing (5.02.88: the bar is gameplay only)
 //      the AML mods of Android/data/com.rockstar.gta3/mods/: tap one to switch it off (renamed to .so.off) or back on
 //      (applies at the next start of the game)
 //
@@ -27,7 +27,7 @@ static void (*FontSetWrapx)(float) = nullptr;
 static void (*FontSetPropOn)() = nullptr;
 
 struct G3Rect { float l, t, r, b; bool In(float x, float y) const { return x >= l && x <= r && y >= t && y <= b; } };
-enum { G3P_NONE = 0, G3P_MENU, G3P_SERVERS, G3P_PLAYERS, G3P_HELP, G3P_MONET, G3P_MODS };
+enum { G3P_NONE = 0, G3P_MENU, G3P_SERVERS, G3P_PLAYERS, G3P_HELP, G3P_MONET, G3P_MODS, G3P_ADD };
 static int  s_nG3Panel = G3P_NONE;
 static int  s_nG3Scroll = 0;
 static bool s_bG3InMenu = false;            // the panel was opened from the main menu (Mods only)
@@ -53,8 +53,10 @@ static int    s_nG3ScreenW = 1280, s_nG3ScreenH = 720;
 static bool G3NativeForced()
 {
     static int s = -1;
-    if(s < 0) { char p[640]; snprintf(p, sizeof(p), "%s/g3_native_ui", s_szDataDir); struct stat st; s = stat(p, &st) == 0 ? 1 : 0;
-                if(s) logger->Info(MP_LN ": %s exists - native bar, no ImGui", p); }
+    // 5.02.88: the native icon bar is the default in the game (the same one that always showed in the menu; the ImGui
+    // bar did not show in gameplay on phones). files/TYFMC/MP/g3_imgui = try the ImGui bar + windows instead.
+    if(s < 0) { char p[640]; snprintf(p, sizeof(p), "%s/g3_imgui", s_szDataDir); struct stat st; s = stat(p, &st) == 0 ? 0 : 1;
+                logger->Info(MP_LN ": %s - %s", p, s ? "not there: native icon bar" : "exists: ImGui icon bar"); }
     return s == 1;
 }
 static bool G3ReadPos(const char* file, float* x, float* y)
@@ -225,7 +227,8 @@ enum
 {
     G3A_NONE = 0, G3A_SERVERS, G3A_PLAYERS, G3A_JOIN, G3A_NAME, G3A_RECONNECT, G3A_DISCONNECT, G3A_CLASS, G3A_LAN,
     G3A_BLIPS, G3A_TAGS, G3A_MODS, G3A_HELP, G3A_CLOSE, G3A_REFRESH, G3A_UP, G3A_DOWN,
-    G3A_SERVER0 = 1000, G3A_MOD0 = 2000, G3A_MUTE0 = 3000,
+    G3A_ADD, G3A_AHOST, G3A_APORT, G3A_ANAME, G3A_APASS, G3A_AADD, G3A_ACONN,   // 5.02.88: Add server (SA fields)
+    G3A_SERVER0 = 1000, G3A_MOD0 = 2000, G3A_MUTE0 = 3000, G3A_LOBBY0 = 4000,
 };
 static std::vector<G3Row> s_G3Rows;
 static std::string s_szG3Title;
@@ -246,11 +249,12 @@ static void G3BuildRows()
     {
     case G3P_MENU:
         s_szG3Title = "MP " MP_VERSION_STR " - GTA III";
-        snprintf(t, sizeof(t), "%s  %s:%d", Online() ? "Online" : "Offline", cfg.host[0] ? cfg.host : "(no server)", cfg.port);
+        if(!cfg.host[0] || cfg.host[0] == '@') snprintf(t, sizeof(t), "%s  %s", Online() ? "Online" : "Joining", cfg.host[0] ? cfg.host + 1 : MP_G3_LAN_NAME);
+        else snprintf(t, sizeof(t), "%s  %s:%d", Online() ? "Online" : "Offline", cfg.host, cfg.port);
         s_G3Rows.push_back({ t, Online() ? 0xFF80FF80u : 0xFFB0B0B0u, G3A_NONE });
         s_G3Rows.push_back({ "Servers", 0xFFFFFFFF, G3A_SERVERS });
         s_G3Rows.push_back({ "Players", 0xFFFFFFFF, G3A_PLAYERS });
-        s_G3Rows.push_back({ "Join a server (host:port)", 0xFFFFFFFF, G3A_JOIN });
+        s_G3Rows.push_back({ "+ Add server", 0xFFFFFFFF, G3A_ADD });
         snprintf(t, sizeof(t), "Name: %s", cfg.name); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_NAME });
         s_G3Rows.push_back({ s_Client.GetState() != NET_DISCONNECTED ? "Disconnect" : "Reconnect", 0xFFFFFFFF, s_Client.GetState() != NET_DISCONNECTED ? G3A_DISCONNECT : G3A_RECONNECT });
         if(!s_VcClasses.empty()) s_G3Rows.push_back({ "Class", 0xFFFFFFFF, G3A_CLASS });
@@ -265,7 +269,18 @@ static void G3BuildRows()
         s_szG3Title = "GTA III servers";
         ServerList::Poll();
         s_G3Rows.push_back({ "Refresh", 0xFF80E0FF, G3A_REFRESH });
-        s_G3Rows.push_back({ "+ Join / add a server (host:port)", 0xFF80E0FF, G3A_JOIN });
+        s_G3Rows.push_back({ "+ Add server", 0xFF80E0FF, G3A_ADD });
+        {   // 5.02.88: internet lobby (24/7 GTA III server first)
+            const std::vector<LanServer>& lob = G3Lobby();
+            for(int i = 0; i < (int)lob.size(); ++i)
+            {
+                const LanServer& e = lob[i];
+                snprintf(t, sizeof(t), "%s   %s   %d/%d%s", e.name, e.dedicated ? "24/7" : "Internet", e.players, e.maxPlayers, "");
+                const bool cur = cfg.host[0] == '@' ? !strcasecmp(cfg.host + 1, e.name) : (!cfg.host[0] && !strcasecmp(e.name, MP_G3_LAN_NAME));
+                s_G3Rows.push_back({ t, cur ? 0xFF80FF80u : 0xFF80C8FFu, G3A_LOBBY0 + i });
+            }
+            if(lob.empty()) s_G3Rows.push_back({ Online::IsConnected() ? "Internet lobby: looking for GTA III servers..." : "Internet lobby: connecting...", 0xFFB0B0B0, G3A_NONE });
+        }
         const int n = ServerList::Count();
         for(int i = 0; i < n; ++i)
         {
@@ -276,7 +291,6 @@ static void G3BuildRows()
             const bool cur = !strcasecmp(e->host, cfg.host) && e->port == cfg.port;
             s_G3Rows.push_back({ t, cur ? 0xFF80FF80u : e->online ? 0xFFFFFFFFu : 0xFFA0A0A0u, G3A_SERVER0 + i });
         }
-        if(!n) s_G3Rows.push_back({ "No servers yet: + Join (mp_server --game iii, port 7779)", 0xFFB0B0B0, G3A_NONE });
         break;
     }
     case G3P_PLAYERS:
@@ -295,6 +309,16 @@ static void G3BuildRows()
         s_G3Rows.push_back({ "Tap a player to mute / unmute their voice", 0xFFA0A0A0, G3A_NONE });
         break;
     }
+    case G3P_ADD:   // 5.02.88: the same fields as San Andreas' Add server page
+        s_szG3Title = "Add a GTA III server";
+        snprintf(t, sizeof(t), "Address:  %s", s_szAddHost[0] ? s_szAddHost : "(tap to type)"); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_AHOST });
+        snprintf(t, sizeof(t), "Port:  %d", s_nAddPort); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_APORT });
+        snprintf(t, sizeof(t), "Name:  %s", s_szAddName[0] ? s_szAddName : "(optional)"); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_ANAME });
+        snprintf(t, sizeof(t), "Password:  %s", s_szAddPass[0] ? "********" : "(none)"); s_G3Rows.push_back({ t, 0xFFFFFFFF, G3A_APASS });
+        s_G3Rows.push_back({ "ADD SERVER", s_szAddHost[0] ? 0xFF80E0FFu : 0xFF808080u, G3A_AADD });
+        s_G3Rows.push_back({ "ADD AND CONNECT", s_szAddHost[0] ? 0xFF80FF80u : 0xFF808080u, G3A_ACONN });
+        s_G3Rows.push_back({ "Your own phone server: Address 127.0.0.1. GTA III servers: mp_server <port> --game iii", 0xFFA0A0A0, G3A_NONE });
+        break;
     case G3P_HELP:
         s_szG3Title = "Help";
         s_G3Rows.push_back({ "... = this menu.  Chat = type a message or a /command.", 0xFFFFFFFF, G3A_NONE });
@@ -302,7 +326,7 @@ static void G3BuildRows()
         s_G3Rows.push_back({ "GTA III phones play on GTA III servers only.", 0xFFFFFFFF, G3A_NONE });
         s_G3Rows.push_back({ "Server: mp_server <port> <name> --game iii", 0xFFFFFFFF, G3A_NONE });
         s_G3Rows.push_back({ "Settings file: files/TYFMC/MP/gta3.ini", 0xFFFFFFFF, G3A_NONE });
-        s_G3Rows.push_back({ "Mods: the ML icon, or ... > Mods (also in the main menu).", 0xFFFFFFFF, G3A_NONE });
+        s_G3Rows.push_back({ "Mods: the ML icon, or ... > Mods.", 0xFFFFFFFF, G3A_NONE });
         break;
     case G3P_MONET:
     {
@@ -333,6 +357,13 @@ static void G3BuildRows()
 }
 static void G3DoAction(int a)
 {
+    if(a >= G3A_LOBBY0)   // 5.02.88: internet lobby server (joined by name through the relay)
+    {
+        const std::vector<LanServer>& lob = G3Lobby();
+        const int i = a - G3A_LOBBY0;
+        if(i < (int)lob.size()) { char h[40]; snprintf(h, sizeof(h), "@%s", lob[i].name); LauncherConnect(h, lob[i].port, ""); s_nG3Panel = G3P_NONE; }
+        return;
+    }
     if(a >= G3A_MUTE0) { VoiceMuteToggle(a - G3A_MUTE0); return; }
     if(a >= G3A_MOD0) { G3ToggleMod(a - G3A_MOD0); return; }
     if(a >= G3A_SERVER0)
@@ -356,6 +387,23 @@ static void G3DoAction(int a)
     case G3A_MODS: G3Open(G3P_MODS); break;
     case G3A_HELP: G3Open(G3P_HELP); break;
     case G3A_REFRESH: ServerList::Refresh(); break;
+    case G3A_ADD: G3Open(G3P_ADD); break;
+    case G3A_AHOST: Ask(ASK_LHOST, "Server address (IP or host)", s_szAddHost, sizeof(s_szAddHost) - 1, false); break;
+    case G3A_APORT: { char p[8]; snprintf(p, sizeof(p), "%d", s_nAddPort); Ask(ASK_LPORT, "Port", p, 5, true); break; }
+    case G3A_ANAME: Ask(ASK_LNAME, "Server name", s_szAddName, sizeof(s_szAddName) - 1, false); break;
+    case G3A_APASS: Ask(ASK_LPASS, "Join password (empty = none)", s_szAddPass, sizeof(s_szAddPass) - 1, false); break;
+    case G3A_AADD:
+        if(!s_szAddHost[0]) break;
+        LoadVcServers();
+        if(ServerList::Add(s_szAddName[0] ? s_szAddName : s_szAddHost, s_szAddHost, s_nAddPort, 0, s_szAddPass)) { ServerList::Save(); ServerList::Refresh(); Chat(0xFF80FF80, "Server added"); G3Open(G3P_SERVERS); }
+        else Chat(0xFF6060FF, "Could not add the server (list full or bad address)");
+        break;
+    case G3A_ACONN:
+        if(!s_szAddHost[0]) break;
+        LoadVcServers();
+        ServerList::Add(s_szAddName[0] ? s_szAddName : s_szAddHost, s_szAddHost, s_nAddPort, 0, s_szAddPass); ServerList::Save();
+        LauncherConnect(s_szAddHost, s_nAddPort, s_szAddPass); s_nG3Panel = G3P_NONE;
+        break;
     case G3A_UP: if(s_nG3Scroll > 0) --s_nG3Scroll; break;
     case G3A_DOWN: ++s_nG3Scroll; break;
     case G3A_CLOSE: s_nG3Panel = G3P_NONE; break;
@@ -533,6 +581,83 @@ static void G3DrawBar(std::vector<G3Rect>& hit, float sw, float sh)
     }
 }
 
+// ---- 5.02.88: the join screen, like San Andreas (src/mp_join.inc): a black panel slides in from the left, an
+// animated loader + the stage (connecting -> loading server data and Lua scripts -> connected), then slides out
+static uint64_t s_nG3JoinAt = 0, s_nG3JoinOkAt = 0;
+static bool s_bG3JoinShow = false;
+static void G3JoinLabel(char* out, size_t n)
+{
+    if(!cfg.host[0]) MP_CopyStr(out, MP_G3_LAN_NAME, n);
+    else if(cfg.host[0] == '@') MP_CopyStr(out, cfg.host + 1, n);
+    else snprintf(out, n, "%s:%d", cfg.host, cfg.port);
+}
+static void G3DrawJoinScreen(float sw, float sh)
+{
+    if(!DrawRect || !FontPrint) return;
+    const uint64_t now = MP_NowMs();
+    const int st = s_Client.GetState();
+    const bool online = Online();
+    if(st != NET_DISCONNECTED && !online && !s_bG3JoinShow) { s_bG3JoinShow = true; s_nG3JoinAt = now; s_nG3JoinOkAt = 0; }
+    if(!s_bG3JoinShow) return;
+    if(st == NET_DISCONNECTED && !online && s_bManualOff) { s_bG3JoinShow = false; return; }
+    if(online && !s_nG3JoinOkAt) s_nG3JoinOkAt = now;
+    // slide: 0..1 in over 600 ms; out over 600 ms, 1.6 s after "connected" (the Lua stage runs in between)
+    float k = (float)(now - s_nG3JoinAt) / 600.0f; if(k > 1.f) k = 1.f;
+    if(s_nG3JoinOkAt && now > s_nG3JoinOkAt + 1600)
+    {
+        k = 1.f - (float)(now - s_nG3JoinOkAt - 1600) / 600.0f;
+        if(k <= 0.f) { s_bG3JoinShow = false; return; }
+    }
+    const float e = 1.f - (1.f - k) * (1.f - k);   // ease out
+    const float right = sw * e;
+    Box(0, 0, right, sh, CRGBA{ 0, 0, 0, 255 });
+    Box(right - 4.f * s_fG3U, 0, right, sh, CRGBA{ 255, 255, 255, 40 });
+    if(e < 0.6f) return;
+    // stage
+    const char* stage;
+    int step;   // 0 connect, 1 lua, 2 done
+    if(!online) { stage = st == NET_CONNECTED ? "Joining the server..." : "Connecting to the server..."; step = 0; }
+    else if(now < s_nG3JoinOkAt + 900) { stage = "Loading server data and Lua scripts..."; step = 1; }
+    else { stage = "Connected successfully!"; step = 2; }
+    const float u = s_fG3U;
+    const float cx = sw * 0.5f, cy = sh * 0.5f;
+    char name[96]; G3JoinLabel(name, sizeof(name));
+    if(FontSetScale) FontSetScale(1.1f * u, 1.4f * u);
+    if(FontSetCentreOn) FontSetCentreOn();
+    if(FontSetCentreSize) FontSetCentreSize(sw);
+    Text(cx, cy - 120 * u, "MP " MP_VERSION_STR "  -  GTA III", 0xFFFFFFFF);
+    if(FontSetScale) FontSetScale(0.8f * u, 1.05f * u);
+    Text(cx, cy - 72 * u, name, 0xFFC8C8C8);
+    Text(cx, cy + 46 * u, stage, step == 2 ? 0xFF80FF80 : 0xFFFFFFFF);
+    char sub[96];
+    if(step == 0) snprintf(sub, sizeof(sub), "%d s", (int)((now - s_nG3JoinAt) / 1000));
+    else if(step == 1) { const int pct = (int)((now - s_nG3JoinOkAt) * 100 / 900); snprintf(sub, sizeof(sub), "Lua  %d%%", pct > 100 ? 100 : pct); }
+    else snprintf(sub, sizeof(sub), "Welcome, %s", cfg.name);
+    if(FontSetScale) FontSetScale(0.6f * u, 0.8f * u);
+    Text(cx, cy + 84 * u, sub, 0xFFA0A0A0);
+    if(FontSetCentreOff) FontSetCentreOff();
+    // loader: 8 dots on a ring, one bright dot runs around (SA style)
+    const float r = 26 * u, d = 5 * u;
+    const int head = (int)(now / 90) % 8;
+    for(int i = 0; i < 8; ++i)
+    {
+        const float a = i * 0.785398f;
+        const float x = cx + cosf(a) * r, y = cy - 10 * u + sinf(a) * r;
+        const int age = (head - i + 8) % 8;
+        const uint8_t al = (uint8_t)(age == 0 ? 255 : age < 3 ? 160 - age * 40 : 50);
+        Box(x - d, y - d, x + d, y + d, step == 2 ? CRGBA{ 128, 255, 128, al } : CRGBA{ 255, 255, 255, al });
+    }
+    // Lua progress bar
+    if(step >= 1)
+    {
+        const float bw = 260 * u, bh = 6 * u, by = cy + 112 * u;
+        float p = step == 2 ? 1.f : (float)(now - s_nG3JoinOkAt) / 900.0f; if(p > 1.f) p = 1.f;
+        Box(cx - bw * 0.5f, by, cx + bw * 0.5f, by + bh, CRGBA{ 255, 255, 255, 50 });
+        Box(cx - bw * 0.5f, by, cx - bw * 0.5f + bw * p, by + bh, CRGBA{ 255, 255, 255, 230 });
+    }
+    if(FontDrawFonts) FontDrawFonts();
+}
+
 // in the game: from Draw() (CHud::Draw) when ImGui is not running
 static void G3DrawGame(float sw, float sh)
 {
@@ -560,16 +685,12 @@ static void G3DrawMenu()
     s_fG3U = sh / 720.0f;
     if(!s_bG3InMenu && s_nG3Panel != G3P_NONE) s_nG3Panel = G3P_NONE;   // an in-game panel left open
     s_bG3InMenu = true;
+    // 5.02.88: no floating bar in the main / pause menu - it is a gameplay bar (CHud::Draw). Empty hits = every
+    // touch goes to the menu.
     G3HandleTaps(false);
-    if(FontDrawFonts) FontDrawFonts();
+    (void)sw;
+    { std::lock_guard<std::mutex> lk(s_G3Mx); s_G3BarAll = { 0, 0, 0, 0 }; s_nG3BarFinger = -1; }   // no bar to grab here
     std::vector<G3Rect> hit;
-    const float u = s_fG3U;
-    (void)u;
-    s_nG3ScreenW = (int)sw; s_nG3ScreenH = (int)sh;
-    if(s_bG3BarMoved) { s_bG3BarMoved = false; G3WriteBarPos(s_fG3BarX.load(), s_fG3BarY.load()); }
-    G3DrawBar(hit, sw, sh);   // 5.02.87: the floating icon bar, not a MODS text tab
-    G3DrawPanel(hit, sw, sh);
-    if(FontDrawFonts) FontDrawFonts();
     G3Publish(hit);
 }
 DECL_HOOKv(G3_DrawFrontEnd, void* self)
@@ -623,6 +744,6 @@ static void G3UiStart()
     if(aml->GetSym(s_hGame, "_ZN12CMenuManager12DrawFrontEndEv")) HOOKSYM(G3_DrawFrontEnd, s_hGame, "_ZN12CMenuManager12DrawFrontEndEv");
     G3LoadBarPos();
     G3RwInit();
-    logger->Info(MP_LN ": GTA III interface on (ImGui icon bar %s, native icon bar fallback, main menu icon bar; touch %s, DrawFonts %s)",
-                 G3NativeForced() ? "off (g3_native_ui)" : "on", s_bG3TouchHooked ? "hooked" : "MISSING - the bar can't be tapped", FontDrawFonts ? "yes" : "no");
+    logger->Info(MP_LN ": GTA III interface on (gameplay icon bar: %s, none in the main menu; touch %s, DrawFonts %s)",
+                 G3NativeForced() ? "native" : "ImGui (g3_imgui)", s_bG3TouchHooked ? "hooked" : "MISSING - the bar can't be tapped", FontDrawFonts ? "yes" : "no");
 }

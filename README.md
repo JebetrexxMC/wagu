@@ -838,6 +838,21 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### GTA III AML 1.3.1 + MP 5.02.88: gameplay-only bar, internet lobby, SA-style Add server and join screen, white chat
+- The floating icon bar (`⋮`, chat, mic, ML) is gone from the main and pause menu; it shows only in gameplay. All menu touches go to the game menu again.
+- In gameplay the bar now uses the same native drawing that showed in the menu, so it is always visible. To try the ImGui bar and windows instead, create `files/TYFMC/MP/g3_imgui`.
+- GTA III now connects to the internet lobby (same lobby and relay as SA and VC). With `Host=` empty it joins the 24/7 `MP LAN Server - GTA III` by itself; you don't need to host a server on your phone.
+- `⋮` > Servers and the launcher list the internet GTA III servers (24/7 first, blue dot) above your saved ones. Tap one to join; it is saved by name (`Host=@<name>` in `gta3.ini`) because relay addresses change every session.
+- `⋮` > + Add server is now the same page as SA: separate Address, Port, Name and Password fields, then ADD SERVER or ADD AND CONNECT. The default port is 7779 (GTA III). Your own phone server is `127.0.0.1`.
+- Joining your own server: if a plain address gets no answer on 7779 it tries 7777 once (mp_server's default), and the other way round.
+- Join screen like SA: a black panel slides in from the left with an animated loader, the server name and the stage (connecting, loading server data and Lua scripts with a progress bar, "Connected successfully!"), then slides out.
+- Chat text is white again. GTA III multiplies text alpha by a global fade value (`CFont::SetAlphaFade`) that the HUD leaves low, so only the black shadow showed. MP now resets it to 255 before drawing.
+- More SA syncs in GTA III: server notifications (shown as chat lines) and the kick wait timer. SA-only syncs (clothes, SA mission NPCs, gang turfs, SA game modes) are not ported because GTA III has no such systems.
+- San Andreas: with no `neon_mode.txt` (ServerBrowserMode = default) the main menu shows no [MultiPlayer] tile, and the tile never shows on the pause menu. Use ServerBrowserMode = mp to get the tile back.
+- Crash fix (GTA III and VC): opening the LAN tab of the ImGui launcher crashed the game (SIGSEGV in `ImDrawList::AddText`, from `FloatMenu::Render`): the page title table had 4 names for 5 tabs, so the LAN tab drew a null string.
+- The AML mod list now shows the real version (it said 5.02.77).
+- Version 5.02.88, build 50288. Not tested on a device yet.
+
 ### GTA III AML 1.3 + MP 5.02.87: icon bar, ImGui in GTA III, chat and voice, 24/7 GTA III server
 - Gameplay shows the real floating icon bar like SA and VC: `⋮`, chat bubble, mic and the MonetLoader moon. Icons only, no text labels, black see-through pills; the active one turns white with a black icon. Drag any icon to move the bar; the place is kept (`files/TYFMC/MP/g3_bar.txt`).
 - ImGui now draws in GTA III. The cause was the vertex format: GTA III's `libR1.so` uses a 36-byte `RwOpenGLVertex`, not the 28-byte D3D9 one. New `src/gta3/g3_rw.inc` draws ImGui with the right layout, clipping and font texture. The launcher, Players, Help, dialogs and class pick are the same draggable ImGui windows as in SA. The ML icon opens MonetLoader status plus the AML mods (on / off switches).
