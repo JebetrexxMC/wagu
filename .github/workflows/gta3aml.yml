@@ -1,0 +1,62 @@
+name: GTA III AML
+# Builds GTA3-AML.apk (gta3aml/build.sh): the re3 Android port (GTA III, SDL2, touch controls) with AML built
+# from ThirtyFoxMCx00E1/AndroidModLoader. Signing key: secrets VL_KEYSTORE + VL_KEYPASS (same as VICE Loader),
+# otherwise the Gradle debug key of that run. With "release" set the APK is also added to that GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Also attach the APK to this release tag (empty = no)"
+        required: false
+        default: ""
+  push:
+    paths:
+      - 'gta3aml/**'
+      - '.github/workflows/gta3aml.yml'
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            gta3aml
+            .github
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK parts
+        run: |
+          set -e
+          SM=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin | tail -1)/sdkmanager
+          yes | $SM --licenses > /dev/null || true
+          $SM "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018" > /dev/null
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.VL_KEYSTORE }}
+          KS_PASS: ${{ secrets.VL_KEYPASS }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/vl.jks"
+            echo "KEYSTORE=$RUNNER_TEMP/vl.jks" >> "$GITHUB_ENV"; echo "KEYPASS=$KS_PASS" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No VL_KEYSTORE secret: Gradle debug key of this run"
+          fi
+      - name: Build GTA3-AML.apk
+        run: |
+          export NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018
+          OUT_APK=$PWD/GTA3-AML.apk WORK=$RUNNER_TEMP/gta3 bash gta3aml/build.sh
+          sha256sum GTA3-AML.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GTA3-AML
+          path: GTA3-AML.apk
+      - name: Attach to the release
+        if: inputs.release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.release }}" GTA3-AML.apk --clobber

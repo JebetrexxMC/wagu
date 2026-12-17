@@ -838,6 +838,15 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### GTA III AML 1.0.0: GTA III joins the AML line (III, SA, VC)
+- New `gta3aml/`: GTA III for Android from re3 (Android port codepdbh/re3-android-port-evolved v1.0.7, SDL2, touch controls) with AML Core 1.4.1 built from ThirtyFoxMCx00E1/AndroidModLoader.
+- Package `com.thirtyfoxmc.gta3aml`. Game files go in `Internal storage/GTA3AML/` (your own PC copy). Mods go in `Android/data/com.thirtyfoxmc.gta3aml/mods/`.
+- AML loads after `libre3.so` and before the game thread. re3 symbols are exported for mods.
+- AML build fixed for NDK r27+/r30 (arm64 flags, `PAGE_SIZE`).
+- CI: `.github/workflows/gta3aml.yml` builds `GTA3-AML.apk`.
+- Added `gta3aml/scm/main_gta3_pal_1.40.txt` (decompiled GTA III main.scm) as a scripting reference.
+- Not tested on a device yet.
+
 ### MP 5.02.85: open.mp tab hidden, FPP rename, MP Wire for CoopFusion32
 
 - The open.mp tab at the top of the server browser is hidden (Internet, Featured, Co-op, Favorites, Lan are left). The code is still there: set `kShowOmpTab` to `true` in `src/mp_launcher.inc` to bring it back. If the browser was left on the open.mp tab, it opens on Internet.
