@@ -9,7 +9,7 @@
 //   are the same ImGui windows as in San Andreas, and they can be dragged.
 //   The ML icon opens MonetLoader: its status and an ImGui AML mods page (switch mods on / off).
 //
-// 5.02.88: the native bar below is the gameplay default (files/TYFMC/MP/g3_imgui = the ImGui bar instead):
+// The native bar below is only the fallback (ImGui can't start, or the file files/TYFMC/MP/g3_native_ui exists):
 // the same four icons (no labels), drawn as shapes through the same RenderWare 2D path (g3_rw.inc G3DrawList), with
 // the panels drawn by CSprite2d::DrawRect + CFont. It can be dragged too.
 //
@@ -53,10 +53,10 @@ static int    s_nG3ScreenW = 1280, s_nG3ScreenH = 720;
 static bool G3NativeForced()
 {
     static int s = -1;
-    // 5.02.88: the native icon bar is the default in the game (the same one that always showed in the menu; the ImGui
-    // bar did not show in gameplay on phones). files/TYFMC/MP/g3_imgui = try the ImGui bar + windows instead.
-    if(s < 0) { char p[640]; snprintf(p, sizeof(p), "%s/g3_imgui", s_szDataDir); struct stat st; s = stat(p, &st) == 0 ? 0 : 1;
-                logger->Info(MP_LN ": %s - %s", p, s ? "not there: native icon bar" : "exists: ImGui icon bar"); }
+    // 5.02.89: the SA ImGui bar + launcher are the default again (same size and panels as San Andreas; 5.02.88's
+    // native default looked different). files/TYFMC/MP/g3_native_ui = the native icon bar instead.
+    if(s < 0) { char p[640]; snprintf(p, sizeof(p), "%s/g3_native_ui", s_szDataDir); struct stat st; s = stat(p, &st) == 0 ? 1 : 0;
+                logger->Info(MP_LN ": %s - %s", p, s ? "exists: native icon bar" : "not there: SA ImGui bar + launcher"); }
     return s == 1;
 }
 static bool G3ReadPos(const char* file, float* x, float* y)
@@ -745,5 +745,5 @@ static void G3UiStart()
     G3LoadBarPos();
     G3RwInit();
     logger->Info(MP_LN ": GTA III interface on (gameplay icon bar: %s, none in the main menu; touch %s, DrawFonts %s)",
-                 G3NativeForced() ? "native" : "ImGui (g3_imgui)", s_bG3TouchHooked ? "hooked" : "MISSING - the bar can't be tapped", FontDrawFonts ? "yes" : "no");
+                 G3NativeForced() ? "native (g3_native_ui)" : "SA ImGui", s_bG3TouchHooked ? "hooked" : "MISSING - the bar can't be tapped", FontDrawFonts ? "yes" : "no");
 }

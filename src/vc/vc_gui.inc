@@ -850,7 +850,7 @@ static bool GuiInit(float sw, float sh)
 // CFont text buttons + text menus again ([ Chat ] [ Players ] [ MP ] [ Class ]). Set to true to try ImGui again.
 #ifdef MP_G3
 static constexpr bool kVcImGui = true;    // 5.02.87: GTA III draws ImGui through g3_rw.inc (the right vertex layout)
-static bool G3NativeForced();             // g3_ui.inc: true = the native bar (default; files/TYFMC/MP/g3_imgui = ImGui)
+static bool G3NativeForced();             // g3_ui.inc: files/TYFMC/MP/g3_native_ui = the native bar only
 #else
 static constexpr bool kVcImGui = false;
 #endif

@@ -2439,7 +2439,7 @@ static void Draw()
     }
 #ifdef MP_G3
     // 5.02.87: the San Andreas ImGui interface (icon bar, drag, launcher, pages) through g3_rw.inc; the native icon
-    // bar (g3_ui.inc) by default since 5.02.88; files/TYFMC/MP/g3_imgui = ImGui
+    // bar (g3_ui.inc) only if ImGui can't start or files/TYFMC/MP/g3_native_ui exists
     s_nG3GameFrameAt = MP_NowMs();
     G3DrawJoinScreen(sw, sh);   // 5.02.88: SA-style black join screen + Lua loading stage
     if(!GuiFrame(sw, sh, online)) G3DrawGame(sw, sh);

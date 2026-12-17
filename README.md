@@ -838,9 +838,15 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### GTA III AML 1.3.2 + MP 5.02.89: SA launcher and bar back in GTA III
+- GTA III uses the San Andreas ImGui interface again: the same floating icon bar (SA size), the same MP Launcher panel (Internet / Add server / LAN / Settings / About) and the same windows. 5.02.88 had switched gameplay to the bigger native bar and the native text panels; that is reverted. The crash that came with the ImGui launcher (LAN tab) stays fixed.
+- Kept from 5.02.88: no bar in the main / pause menu, internet lobby auto-join of the 24/7 GTA III server (listed in the launcher's server list), SA-style join screen, white SA-style chat (outlined, `{RRGGBB}` colours, 6 lines / 10 while typing), port fallback.
+- The native bar is only the fallback now: ImGui can't start, or `files/TYFMC/MP/g3_native_ui` exists (delete that file if you made it for testing).
+- Version 5.02.89, build 50289. Not tested on a device yet.
+
 ### GTA III AML 1.3.1 + MP 5.02.88: gameplay-only bar, internet lobby, SA-style Add server and join screen, white chat
 - The floating icon bar (`⋮`, chat, mic, ML) is gone from the main and pause menu; it shows only in gameplay. All menu touches go to the game menu again.
-- In gameplay the bar now uses the same native drawing that showed in the menu, so it is always visible. To try the ImGui bar and windows instead, create `files/TYFMC/MP/g3_imgui`.
+- In gameplay the bar used the native drawing (reverted in 5.02.89).
 - GTA III now connects to the internet lobby (same lobby and relay as SA and VC). With `Host=` empty it joins the 24/7 `MP LAN Server - GTA III` by itself; you don't need to host a server on your phone.
 - `⋮` > Servers and the launcher list the internet GTA III servers (24/7 first, blue dot) above your saved ones. Tap one to join; it is saved by name (`Host=@<name>` in `gta3.ini`) because relay addresses change every session.
 - `⋮` > + Add server is now the same page as SA: separate Address, Port, Name and Password fields, then ADD SERVER or ADD AND CONNECT. The default port is 7779 (GTA III). Your own phone server is `127.0.0.1`.
