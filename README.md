@@ -838,6 +838,15 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### MP 5.02.85: open.mp tab hidden, FPP rename, MP Wire for CoopFusion32
+
+- The open.mp tab at the top of the server browser is hidden (Internet, Featured, Co-op, Favorites, Lan are left). The code is still there: set `kShowOmpTab` to `true` in `src/mp_launcher.inc` to bring it back. If the browser was left on the open.mp tab, it opens on Internet.
+- The first person script (`moonloader/lua_scripts/fpp_realistic.lua`) is now just **FPP**: script name, menu title (`FPP 2.0-mp`) and log tag. The credit line under the checkbox is gone. Settings moved from `ZyZFirstPerson.ini` to `FPP.ini` and the animation list from `config/ZyZFirstPerson/` to `config/FPP/`. An existing `ZyZFirstPerson.ini` is renamed on the first start, so your settings stay. `/fpp`, `/fppcfg` and the FP button are unchanged. The license credit to the original authors stays in `LICENSE`.
+- **MP Wire 1** (CoopFusion32 crossplay link). libMP now says `WIRE|1|MP|5.02.85` after joining a co-op server. A CoopFusion32 build with `coopfusion/mpwire` answers, and then chat goes both ways: your chat goes to the CoopFusion32 players, and theirs shows on your phone from their player. `WIRE_PEER` lines tell the CoopFusion32 side who is an MP player (`[MP]` tag in their chat). After joining you get "MP Wire on" or "This co-op server has no MP Wire yet". A stock CoopFusion32 server works the same as before, just without chat.
+- `coopfusion/mpwire/` has the CoopFusion32 side for its author: `coopfusion-mpwire.patch` (applies to the uploaded source with `git apply`), `mp_wire.h/.cpp`, a README with the protocol, and a test `libCoopFusion32.so` (armeabi-v7a, NDK r30). The patch also fixes three build problems in the uploaded source: `all-cpp-files-under` doesn't exist in newer NDKs, plus a missing include and a missing forward declaration. The mod in `coopfusion/CoopFusion32/` is unchanged.
+- `test/mpwire/mpwire_test.cpp`: libMP's CoopGate against the real CoopFusion32 client. All checks pass on the patched Node server and the patched Host LAN. The stock Node server plays fine without chat.
+- Not tested on a device yet.
+
 ### MP 5.02.84: interior NPC, invite button and auto reconnect fixes
 
 - Mission sync no longer duplicates NPCs and cars inside interiors. When the game already spawned its own copy nearby, the synced copy is skipped or removed.

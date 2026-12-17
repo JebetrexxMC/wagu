@@ -1,5 +1,6 @@
 // 5.02.79: CoopFusion32 crossplay - see coopgate.h
 #include "coopgate.h"
+#include "protocol.h"   // MP_VERSION_STR (MP Wire hello)
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,6 +62,9 @@ struct CoopGate::Impl
     // phone packets (queued under the server's mutex)
     std::mutex qm; std::deque<std::string> q;
     std::atomic<int> count{0};
+    // 5.02.85: MP Wire 1 (coopfusion/mpwire): the server answered WIRE -> chat both ways, brands of the players
+    std::atomic<bool> wired{false}; std::atomic<int> mpPeers{0};
+    std::map<int, std::string> brand;                        // CoopFusion id -> "CF" / "MP"
 };
 
 CoopGate::CoopGate() : m_p(new Impl) {}
@@ -90,6 +94,8 @@ void CoopGate::Stop()
 }
 
 int CoopGate::Players() { return m_p ? m_p->count.load() : 0; }
+bool CoopGate::Wired() const { return m_p && m_p->wired.load(); }
+int CoopGate::MpPlayers() const { return m_p ? m_p->mpPeers.load() : 0; }
 std::string CoopGate::Status() { std::lock_guard<std::mutex> lk(m_p->sm); return m_p->status; }
 
 void CoopGate::OnPhonePkt(int slot, const uint8_t* data, int len)
@@ -211,7 +217,37 @@ static void Line(CoopGate& G, CoopGate::Impl& I, MPServer* srv, const std::strin
     if(line.empty()) return;
     const std::vector<std::string> f = Split(line);
     const std::string& t = f[0];
-    if(t == "WELCOME") { I.myId = (uint16_t)N(f, 1); joined = true; std::lock_guard<std::mutex> lk(I.sm); I.status = "on the co-op server"; return; }
+    if(t == "WELCOME")
+    {
+        I.myId = (uint16_t)N(f, 1); joined = true;
+        SendLine(I, std::string("WIRE|1|MP|") + Clean(MP_VERSION_STR, 24) + "\n");   // 5.02.85: MP Wire hello (a stock server ignores it)
+        std::lock_guard<std::mutex> lk(I.sm); I.status = "on the co-op server"; return;
+    }
+    if(t == "WIRE" && f.size() >= 3)
+    {   // 5.02.85: MP Wire on (the CoopFusion32 build has coopfusion/mpwire)
+        if(N(f, 1) < 1) return;
+        I.wired = true;
+        std::lock_guard<std::mutex> lk(I.sm); I.status = "on the co-op server (MP Wire)"; return;
+    }
+    if(t == "WIRE_PEER" && f.size() >= 3)
+    {
+        const int id = N(f, 1); if(id <= 0 || id == I.myId) return;
+        if(f[2].empty()) I.brand.erase(id); else I.brand[id] = f[2].substr(0, 8);
+        int mp = 0; for(auto& kv : I.brand) if(kv.second == "MP") ++mp; I.mpPeers = mp;
+        return;
+    }
+    if(t == "CHAT" && f.size() >= 5)
+    {   // CHAT|id|name|brand|text: the co-op player says it on the private server (the phone's chat shows it)
+        const int id = N(f, 1); if(id <= 0 || id == I.myId) return;
+        std::string text = f[4]; for(size_t k = 5; k < f.size(); ++k) text += "_" + f[k];
+        if(text.empty()) return;
+        text = Clean(text.c_str(), 120);
+        CoopGate::Impl::Pl& p = I.pl[id];
+        if(p.name == "Player" && !f[2].empty()) p.name = Clean(f[2].c_str(), 14);
+        if(p.slot < 0) Player(I, srv, id);
+        if(p.slot >= 0) srv->BridgeChat(p.slot, text.c_str());
+        return;
+    }
     if(t == "NAME" && f.size() >= 3)
     {
         const int id = N(f, 1); if(id <= 0 || id == I.myId) return;
@@ -282,6 +318,7 @@ static void Line(CoopGate& G, CoopGate::Impl& I, MPServer* srv, const std::strin
     if(t == "VEHICLE_REMOVE") { I.veh.erase(N(f, 1)); return; }
     if(t == "REMOVE")
     {
+        if(I.brand.erase(N(f, 1))) { int mp = 0; for(auto& kv : I.brand) if(kv.second == "MP") ++mp; I.mpPeers = mp; }
         auto it = I.pl.find(N(f, 1)); if(it == I.pl.end()) return;
         if(it->second.slot >= 0) srv->BridgeRemove(it->second.slot);
         I.pl.erase(it); I.count = (int)I.pl.size();
@@ -393,7 +430,10 @@ void CoopGate::Loop()
             if(I.havePhone && I.expect >= 0 && (int)I.phone.health + (int)I.phone.armour > I.expect + 5) I.expect = -1;   // healed / respawned
         }
         { std::deque<std::string> q; { std::lock_guard<std::mutex> lk(I.qm); q.swap(I.q); } for(auto& e : q) PhonePkt(I, e, now); }
-        { std::vector<std::pair<int, std::string>> chat; srv->BridgeTakeChat(chat); }   // CoopFusion32 has no chat lines: the phone's chat stays local
+        {   // 5.02.85: the phone's chat -> CHAT lines (MP Wire); a stock CoopFusion32 server has no chat, so it stays local
+            std::vector<std::pair<int, std::string>> chat; srv->BridgeTakeChat(chat);
+            if(I.wired) for(auto& c : chat) { if(c.second.empty()) continue; const std::string t = Clean(c.second.c_str(), 120); if(!t.empty()) SendLine(I, "CHAT|" + t + "\n"); }
+        }
         if(m_bJoined && now - lastIn >= 50) { lastIn = now; SendInput(I, now); }
         if(now - lastSweep >= 1000)
         {   // a co-op player with no snapshot for 10 s is gone

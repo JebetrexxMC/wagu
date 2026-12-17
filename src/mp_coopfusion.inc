@@ -11,6 +11,7 @@ static CoopGate  s_CoopGate;
 static uint16_t  s_nCoopProxyPort = 0;
 static uint64_t  s_nCoopStartAt = 0, s_nCoopEndAt = 0, s_nCoopAwayAt = 0;
 static bool      s_bCoopEndSaid = false, s_bCoopJoinedSaid = false;
+static uint64_t  s_nCoopWireAt = 0;   // 5.02.85: MP Wire message (0 = said / not yet)
 static char      s_szCoopAddr[96] = "";
 
 static bool ConnectedToCoopProxy()
@@ -20,7 +21,7 @@ static bool ConnectedToCoopProxy()
 static void StopCoopJoin(const char* why)
 {
     if(ConnectedToCoopProxy()) LeaveServer(nullptr);
-    s_nCoopProxyPort = 0; s_nCoopStartAt = s_nCoopEndAt = s_nCoopAwayAt = 0; s_bCoopEndSaid = s_bCoopJoinedSaid = false;
+    s_nCoopProxyPort = 0; s_nCoopStartAt = s_nCoopEndAt = s_nCoopAwayAt = 0; s_bCoopEndSaid = s_bCoopJoinedSaid = false; s_nCoopWireAt = 0;
     if(why) SysMsg(COL_YELLOW, "%s", why);
     if(!s_CoopGate.Running() && !s_CoopProxy.IsRunning()) { s_CoopGate.Stop(); return; }
     if(logger) logger->Info("[coop] leaving the CoopFusion32 server %s", s_szCoopAddr);
@@ -68,6 +69,13 @@ static void CoopFusionTick(uint64_t now)
     {
         s_bCoopJoinedSaid = true;
         SysMsg(COL_GREEN, "On the co-op server %s: %d co-op player(s). Combat is synced with CoopFusion32 players.", s_szCoopAddr, s_CoopGate.Players());
+        s_nCoopWireAt = now;   // 5.02.85: MP Wire answers right after the join; say it once a moment later
+    }
+    if(s_nCoopWireAt && now - s_nCoopWireAt > 1500)
+    {   // 5.02.85
+        s_nCoopWireAt = 0;
+        if(s_CoopGate.Wired()) SysMsg(COL_GREEN, "MP Wire on: chat goes to the CoopFusion32 players too (%d MP player(s) there).", s_CoopGate.MpPlayers());
+        else SysMsg(COL_YELLOW, "This co-op server has no MP Wire yet: chat stays on your side.");
     }
     if(s_CoopGate.Ended() || (!s_CoopGate.Running() && s_nCoopProxyPort))
     {

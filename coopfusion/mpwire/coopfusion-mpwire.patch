@@ -1,0 +1,620 @@
+diff --git a/Android.mk b/Android.mk
+index 63ee821..ba32762 100644
+--- a/Android.mk
++++ b/Android.mk
+@@ -1,6 +1,9 @@
+ LOCAL_PATH := $(call my-dir)
+ include $(CLEAR_VARS)
+ 
++# every .cpp under a folder (NDK r26+ has no all-cpp-files-under)
++cf-cpp-files-under = $(patsubst $(LOCAL_PATH)/%,%,$(shell find $(LOCAL_PATH)/$(1) -name '*.cpp' | sort))
++
+ LOCAL_MODULE := CoopFusion32
+ LOCAL_CPP_EXTENSION := .cpp
+ LOCAL_SRC_FILES := \
+@@ -8,11 +11,11 @@ LOCAL_SRC_FILES := \
+     coopfusion/runtime.cpp \
+     coopfusion/ui/ui_common.cpp \
+     coopfusion/ui/fx.cpp \
+-    $(call all-cpp-files-under,coopfusion/transport) \
+-    $(call all-cpp-files-under,coopfusion/world) \
+-    $(call all-cpp-files-under,coopfusion/diagnostics) \
+-    $(call all-cpp-files-under,coopfusion/platform/mod) \
+-    $(call all-cpp-files-under,imgui)
++    $(call cf-cpp-files-under,coopfusion/transport) \
++    $(call cf-cpp-files-under,coopfusion/world) \
++    $(call cf-cpp-files-under,coopfusion/diagnostics) \
++    $(call cf-cpp-files-under,coopfusion/platform/mod) \
++    $(call cf-cpp-files-under,imgui)
+ 
+ LOCAL_C_INCLUDES := \
+     $(LOCAL_PATH) \
+diff --git a/coopfusion/runtime.cpp b/coopfusion/runtime.cpp
+index 8ac8d26..d046414 100644
+--- a/coopfusion/runtime.cpp
++++ b/coopfusion/runtime.cpp
+@@ -26,6 +26,7 @@
+ #include "world/game_hooks.h"
+ #include "diagnostics/weapon_log.h"
+ #include "ui/fx.h"
++#include "ui/ui_common.h"
+ 
+ namespace CoopFusion {
+ namespace {
+@@ -53,9 +54,10 @@ UI::Fx::Tween g_settingsTween;
+ bool g_settingsOpen = false;
+ bool g_keyboardShift = false;
+ 
+-enum class KeyboardTarget { None, Nickname, Host, Port };
++enum class KeyboardTarget { None, Nickname, Host, Port, Chat };   // Chat: MP Wire
+ KeyboardTarget g_keyboardTarget = KeyboardTarget::None;
+ char g_keyboardBuffer[96]{};
++char g_chatText[96]{};   // MP Wire: the line being typed
+ size_t g_keyboardMax = 0;
+ bool g_keyboardNumeric = false;
+ 
+@@ -218,6 +220,7 @@ char* ActiveField() {
+         case KeyboardTarget::Nickname: return g_name;
+         case KeyboardTarget::Host: return g_host;
+         case KeyboardTarget::Port: return g_portText;
++        case KeyboardTarget::Chat: return g_chatText;
+         default: return nullptr;
+     }
+ }
+@@ -229,13 +232,21 @@ void OpenKeyboard(KeyboardTarget target) {
+     g_keyboardNumeric = target == KeyboardTarget::Port;
+     g_keyboardShift = false;
+     g_keyboardMax = target == KeyboardTarget::Nickname ? 31 :
+-                    target == KeyboardTarget::Host ? 63 : 5;
++                    target == KeyboardTarget::Host ? 63 :
++                    target == KeyboardTarget::Chat ? sizeof(g_chatText) - 1 : 5;
++    if (target == KeyboardTarget::Chat) g_chatText[0] = '\0';
+     std::snprintf(g_keyboardBuffer, sizeof(g_keyboardBuffer), "%s", field);
+ }
+ 
+ void CommitKeyboard() {
+     char* field = ActiveField();
+     if (!field) return;
++    if (g_keyboardTarget == KeyboardTarget::Chat) {   // MP Wire: send, nothing to save
++        g_client.SendChat(g_keyboardBuffer);
++        g_chatText[0] = '\0';
++        g_keyboardTarget = KeyboardTarget::None;
++        return;
++    }
+     std::snprintf(field, g_keyboardMax + 1, "%s", g_keyboardBuffer);
+     if (g_keyboardTarget == KeyboardTarget::Nickname && !field[0])
+         std::snprintf(g_name, sizeof(g_name), "Player");
+@@ -309,7 +320,8 @@ void DrawKeyboard() {
+     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+ 
+     const char* title = g_keyboardTarget == KeyboardTarget::Nickname ? "Player name"
+-                      : g_keyboardTarget == KeyboardTarget::Host ? "Server address" : "TCP port";
++                      : g_keyboardTarget == KeyboardTarget::Host ? "Server address"
++                      : g_keyboardTarget == KeyboardTarget::Chat ? "Chat" : "TCP port";
+     ImGui::TextColored(UI::Fx::TitleColor(), "%s", title);
+     ImGui::SameLine();
+     ImGui::TextDisabled("%u / %u", static_cast<unsigned>(std::strlen(g_keyboardBuffer)),
+@@ -500,6 +512,11 @@ void DrawConnectionPanel() {
+             : (g_embeddedServer.IsRunning() ? UI::Fx::WarnColor() : UI::Fx::IdleColor());
+         ImGui::TextColored(statusColor, "Status: %s", status.c_str());
+         ImGui::Text("Players: %d", RemotePlayerCount() + (IsConnected() ? 1 : 0));
++        if (IsConnected() && g_client.MpWired()) {   // MP Wire: crossplay link with MP is up
++            ImGui::TextColored(UI::Fx::GoodColor(), "MP crossplay: on (%d MP player%s)",
++                               g_client.MpPlayerCount(), g_client.MpPlayerCount() == 1 ? "" : "s");
++            if (ImGui::Button("Chat", ImVec2(-1.0f, 42.0f))) OpenKeyboard(KeyboardTarget::Chat);
++        }
+ 
+         const float buttonWidth = (ImGui::GetContentRegionAvail().x - 12.0f) * 0.5f;
+         const char* connectLabel = (IsConnected() || g_networkActive.load())
+@@ -575,10 +592,29 @@ int RemotePlayerCount() {
+     return static_cast<int>(g_client.GetRemotePlayers().size());
+ }
+ 
++// MP Wire: the last chat lines (12 s), top left. MP players get an [MP] tag.
++void DrawChatFeed(ImDrawList* drawList) {
++    if (!drawList) return;
++    const auto lines = g_client.RecentChats(12000, 6);
++    if (lines.empty()) return;
++    const float lineH = ImGui::GetTextLineHeightWithSpacing();
++    float y = UI::S(110.0f);
++    const float x = UI::S(16.0f);
++    char buf[192];
++    for (const auto& c : lines) {
++        const bool mp = c.brand == MpWire::kBrandMP;
++        std::snprintf(buf, sizeof(buf), "%s%s: %s", mp ? "[MP] " : "", c.name.c_str(), c.text.c_str());
++        drawList->AddText(ImVec2(x + 1.0f, y + 1.0f), IM_COL32(0, 0, 0, 200), buf);
++        drawList->AddText(ImVec2(x, y), mp ? IM_COL32(120, 200, 255, 255) : IM_COL32(255, 255, 255, 255), buf);
++        y += lineH;
++    }
++}
++
+ void DrawHud(ImDrawList* drawList) {
+     if (!IsConnected() || g_menuOpen.load()) return;
+     DrawRemoteWeaponIcons();
+     RenderRemotePlayerNameTags(drawList);
++    DrawChatFeed(drawList);
+ }
+ 
+ void RenderConnectionUI() {
+diff --git a/coopfusion/server/index.mjs b/coopfusion/server/index.mjs
+index e1ce84a..a8c93ae 100644
+--- a/coopfusion/server/index.mjs
++++ b/coopfusion/server/index.mjs
+@@ -191,6 +191,9 @@ function removePlayer(player, reason = "kicked") {
+  console.log(`PLAYER_REMOVE id=${player.id} reason=${reason}`);
+  broadcast(player.room, `REMOVE|${player.id}\n`);
+ }
++// MP Wire 1 helpers
++function wireBrand(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); }
++function wireText(s, max) { return String(s || "").replace(/[^\x20-\x7e]|\|/g, "_").slice(0, max).trim(); }
+ function adminCommand(line) {
+  const parts = line.trim().split(/\s+/);
+  const command = (parts[0] || "").toLowerCase();
+@@ -264,7 +267,27 @@ const server = net.createServer(socket => {
+  }
+  if (!player) continue;
+ 
+- if (type === "TIME" && parts.length === 3) {
++ if (type === "WIRE" && parts.length >= 2) {
++   // MP Wire 1 (transport/mp_wire.h): answer, tell everybody, and tell the new one about everybody already wired
++   const brand = wireBrand(parts[1]);
++   if (Number(parts[0]) >= 1 && brand) {
++     const first = !player.wireBrand;
++     player.wireBrand = brand;
++     send(socket, `WIRE|1|CF|CoopFusion32\n`);
++     if (first) for (const other of player.room.values()) if (other.id !== player.id && other.wireBrand) send(socket, `WIRE_PEER|${other.id}|${other.wireBrand}\n`);
++     broadcast(player.room, `WIRE_PEER|${player.id}|${brand}\n`, player.id);
++     console.log(`MP_WIRE id=${player.id} brand=${brand} version=${wireText(parts[2] || "", 24)}`);
++   }
++ } else if (type === "CHAT" && parts.length >= 1) {
++   // CHAT|text -> CHAT|id|name|brand|text to everybody else (one line per 400 ms per player)
++   const now = Date.now(), text = wireText(parts.join("_"), 120);
++   if (text && (!player.lastChatMs || now - player.lastChatMs >= 400)) {
++     player.lastChatMs = now;
++     const name = wireText(player.name, 14) || "Player";
++     broadcast(player.room, `CHAT|${player.id}|${name}|${player.wireBrand || "CF"}|${text}\n`, player.id);
++     console.log(`CHAT id=${player.id} ${name}: ${text}`);
++   }
++ } else if (type === "TIME" && parts.length === 3) {
+  const hour=Number(parts[0]), minute=Number(parts[1]), day=Number(parts[2]);
+  if(leaderFor(player.room)?.id===player.id&&Number.isInteger(hour)&&hour>=0&&hour<=23&&Number.isInteger(minute)&&minute>=0&&minute<=59&&Number.isInteger(day)&&day>=1&&day<=31){
+  player.room.clock={hour,minute,day};
+diff --git a/coopfusion/transport/coop_client.cpp b/coopfusion/transport/coop_client.cpp
+index a04e1da..8a4939d 100644
+--- a/coopfusion/transport/coop_client.cpp
++++ b/coopfusion/transport/coop_client.cpp
+@@ -99,6 +99,7 @@ bool CoopClient::Connect() {
+         "Connected to co-op server %s:%d as %s",
+         m_host.c_str(), m_port, m_nickname.c_str());
+ 
++    m_wire.Reset();
+     SendLine("JOIN|" + m_nickname + "|" +
+              std::to_string(m_colorIndex.load()) + "\n");
+     return true;
+@@ -125,6 +126,7 @@ void CoopClient::CloseSocket() {
+ void CoopClient::Disconnect() {
+     ShutdownSocket();
+     m_connected = false;
++    m_wire.Reset();
+ 
+     std::scoped_lock lock(m_mutex);
+     m_remotePlayers.clear();
+@@ -523,6 +525,19 @@ std::vector<NpcSpawnTest> CoopClient::DrainNpcSpawnTests() { std::scoped_lock l(
+ uint16_t CoopClient::LocalId() const { return m_localId; }
+ bool CoopClient::IsConnected() const { return m_connected; }
+ 
++void CoopClient::SendChat(const std::string& text) {
++    const std::string line = MpWire::ChatSendLine(text);
++    if (line.empty() || !m_connected) return;
++    SendLine(line);
++    MpWire::Chat c;
++    c.id = m_localId.load();
++    c.name = MpWire::Clean(m_nickname, MpWire::kMaxName);
++    c.brand = MpWire::kBrandCoopFusion;
++    c.text = MpWire::Clean(text, MpWire::kMaxChat);
++    c.atMs = MpWire::NowMs();
++    m_wire.AddLocal(c);
++}
++
+ void CoopClient::SendLine(const std::string& s) {
+ 
+     std::scoped_lock sendLock(m_sendMutex);
+@@ -583,6 +598,7 @@ void CoopClient::SendVehicleExtended(uint32_t localKey, const VehicleExtendedSta
+ }
+ 
+ void CoopClient::ParseLine(const std::string& line) {
++ if (m_wire.OnLine(line, m_localId.load())) return;   // MP Wire: WIRE / WIRE_PEER / CHAT
+  if (line.rfind("CLOTHES|", 0) == 0) {
+      std::vector<std::string> f;
+      size_t begin = 8;
+@@ -627,6 +643,7 @@ void CoopClient::ParseLine(const std::string& line) {
+  unsigned id = 0;
+  if (std::sscanf(line.c_str(), "WELCOME|%u", &id) == 1 && id <= 65535) {
+  m_localId = (uint16_t)id; m_timeAuthorityId = 0; m_hasRemoteGameTime = false;
++ SendLine(MpWire::HelloLine(MpWire::kBrandCoopFusion, MpWire::kCoopFusionVersion));   // MP Wire hello
+  m_sentGameTime = false; m_forceGameTimeSend = false; m_lastGameTimeSendMs = 0;
+  std::scoped_lock l(m_mutex); m_gameTimes.clear(); m_pendingRemoteClothes.clear(); m_pendingVehicleLooks.clear(); m_pendingVehicleExtended.clear(); m_explosions.clear();
+  }
+diff --git a/coopfusion/transport/coop_client.h b/coopfusion/transport/coop_client.h
+index 21ddec3..c4cdc1c 100644
+--- a/coopfusion/transport/coop_client.h
++++ b/coopfusion/transport/coop_client.h
+@@ -10,6 +10,7 @@
+ #include <vector>
+ 
+ #include "../world/sync_types.h"
++#include "mp_wire.h"
+ 
+ namespace CoopFusionNet {
+ 
+@@ -318,6 +319,17 @@ public:
+     uint16_t LocalId() const;
+     bool IsConnected() const;
+ 
++    // MP Wire 1: crossplay link with MP (libMP). See mp_wire.h.
++    void SendChat(const std::string& text);                      // shows it in our own feed too
++    std::vector<MpWire::Chat> DrainChats() { return m_wire.DrainChats(); }
++    std::vector<MpWire::Chat> RecentChats(uint64_t keepMs = 12000, size_t max = 6) const {
++        return m_wire.Recent(MpWire::NowMs(), keepMs, max);
++    }
++    bool MpWired() const { return m_wire.Wired(); }              // the server speaks MP Wire (chat works)
++    bool IsMpPlayer(uint16_t id) const { return m_wire.IsMpPlayer(id); }
++    std::string PeerBrand(uint16_t id) const { return m_wire.PeerBrand(id); }
++    int MpPlayerCount() const { return m_wire.CountBrand(MpWire::kBrandMP); }
++
+ private:
+     void SendLine(const std::string& line);
+     void SendVehicleState(uint32_t localKey, const RemoteVehicle& state);
+@@ -453,6 +465,7 @@ private:
+     std::atomic<uint16_t> m_localId{0};
+     std::atomic<bool> m_connected{false};
+     std::string m_rx;
++    MpWire::Link m_wire;
+ 
+     uint8_t m_lastLoggedSentWeapon = 0xFF;
+     std::unordered_map<uint16_t, uint8_t> m_lastLoggedRemoteWeapons;
+diff --git a/coopfusion/transport/embedded_server.cpp b/coopfusion/transport/embedded_server.cpp
+index 10dbdc1..a64ead2 100644
+--- a/coopfusion/transport/embedded_server.cpp
++++ b/coopfusion/transport/embedded_server.cpp
+@@ -1,6 +1,7 @@
+ #include "embedded_server.h"
+ #include "../world/special_models.h"
+ #include "../world/sync_types.h"
++#include "mp_wire.h"
+ 
+ #include <android/log.h>
+ #include <arpa/inet.h>
+@@ -101,6 +102,8 @@ struct Client {
+     bool clothesValid = false;
+     std::vector<Bone> bones;
+     std::vector<AnimationAssociation> associations;
++    std::string wireBrand;          // MP Wire: "CF" / "MP" once the client said WIRE ("" = stock client)
++    uint64_t lastChatMs = 0;
+ };
+ 
+ struct Npc {
+@@ -694,6 +697,37 @@ void HandleJoin(Client& c, const Parts& p) {
+     __android_log_print(ANDROID_LOG_INFO, kTag, "Player joined id=%u name=%s", c.id, c.name.c_str());
+ }
+ 
++// MP Wire 1 (see mp_wire.h): WIRE|1|<brand>|<version> -> answer, tell everybody, and tell the new one about
++// everybody already wired
++void HandleWire(Client& c, const Parts& p) {
++    if (p.size() < 2 || std::atoi(p[0].c_str()) < 1) return;
++    const std::string brand = MpWire::CleanBrand(p[1]);
++    if (brand.empty()) return;
++    const bool first = c.wireBrand.empty();
++    c.wireBrand = brand;
++    Send(c, MpWire::HelloLine(MpWire::kBrandCoopFusion, MpWire::kCoopFusionVersion));
++    if (first)
++        for (const auto& other : g_clients)
++            if (other.joined && other.id != c.id && !other.wireBrand.empty())
++                Send(c, MpWire::PeerLine(other.id, other.wireBrand));
++    Broadcast(MpWire::PeerLine(c.id, brand), c.id);
++    __android_log_print(ANDROID_LOG_INFO, kTag, "MP Wire: id=%u brand=%s version=%s", c.id, brand.c_str(),
++                        p.size() > 2 ? MpWire::Clean(p[2], 24).c_str() : "");
++}
++
++// CHAT|<text> -> CHAT|<id>|<name>|<brand>|<text> to everybody else
++void HandleChat(Client& c, const Parts& p) {
++    if (p.empty()) return;
++    const uint64_t now = MpWire::NowMs();
++    if (c.lastChatMs && now - c.lastChatMs < MpWire::kChatMinGapMs) return;
++    std::string text = p[0];
++    for (size_t i = 1; i < p.size(); ++i) text += "_" + p[i];   // a '|' inside the text
++    const std::string line = MpWire::ChatRelayLine(c.id, c.name, c.wireBrand, text);
++    if (line.empty()) return;
++    c.lastChatMs = now;
++    Broadcast(line, c.id);
++}
++
+ void HandleTime(Client& c, const Parts& p) {
+     if (p.size() != 3) return;
+     long long hour = -1, minute = -1, day = -1;
+@@ -1404,6 +1438,8 @@ void HandleLine(Client& c, const std::string& raw) {
+     if (!c.joined) return;
+ 
+     if (type == "TIME") HandleTime(c, p);
++    else if (type == "WIRE") HandleWire(c, p);
++    else if (type == "CHAT") HandleChat(c, p);
+     else if (type == "INPUT") HandleInput(c, p);
+     else if (type == "CLOTHES") HandleClothes(c, p);
+     else if (type == "ANIM2") HandleAnim2(c, p);
+diff --git a/coopfusion/transport/mp_wire.cpp b/coopfusion/transport/mp_wire.cpp
+new file mode 100644
+index 0000000..0d08b16
+--- /dev/null
++++ b/coopfusion/transport/mp_wire.cpp
+@@ -0,0 +1,175 @@
++// MP Wire 1 - see mp_wire.h
++#include "mp_wire.h"
++
++#include <algorithm>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++
++namespace MpWire {
++namespace {
++std::vector<std::string> Split(const std::string& s, size_t maxParts) {
++    std::vector<std::string> f;
++    size_t a = 0;
++    for (;;) {
++        if (f.size() + 1 == maxParts) { f.push_back(s.substr(a)); break; }   // the last field keeps the rest
++        const size_t b = s.find('|', a);
++        f.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a));
++        if (b == std::string::npos) break;
++        a = b + 1;
++    }
++    return f;
++}
++bool ParseId(const std::string& s, uint16_t& out) {
++    if (s.empty()) return false;
++    char* end = nullptr;
++    const unsigned long v = std::strtoul(s.c_str(), &end, 10);
++    if (!end || *end || v == 0 || v > 65535) return false;
++    out = static_cast<uint16_t>(v);
++    return true;
++}
++constexpr size_t kFeedMax = 32;
++}
++
++uint64_t NowMs() {
++    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
++        std::chrono::steady_clock::now().time_since_epoch()).count());
++}
++
++std::string Clean(const std::string& s, size_t max) {
++    std::string o;
++    o.reserve(std::min(s.size(), max));
++    for (unsigned char c : s) {
++        if (o.size() >= max) break;
++        o += (c == '|' || c < 32 || c > 126) ? '_' : static_cast<char>(c);
++    }
++    while (!o.empty() && o.back() == ' ') o.pop_back();
++    size_t lead = 0;
++    while (lead < o.size() && o[lead] == ' ') ++lead;
++    return o.substr(lead);
++}
++
++std::string CleanBrand(const std::string& s) {
++    std::string o;
++    for (unsigned char c : s) {
++        if (o.size() >= 8) break;
++        if (c >= 'a' && c <= 'z') c = static_cast<unsigned char>(c - 32);
++        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) o += static_cast<char>(c);
++    }
++    return o;
++}
++
++std::string HelloLine(const char* brand, const char* version) {
++    return "WIRE|" + std::to_string(kVersion) + "|" + CleanBrand(brand ? brand : kBrandCoopFusion) + "|" +
++           Clean(version ? version : "", 24) + "\n";
++}
++
++std::string ChatSendLine(const std::string& text) {
++    const std::string t = Clean(text, kMaxChat);
++    return t.empty() ? std::string() : "CHAT|" + t + "\n";
++}
++
++std::string PeerLine(uint16_t id, const std::string& brand) {
++    return "WIRE_PEER|" + std::to_string(id) + "|" + CleanBrand(brand) + "\n";
++}
++
++std::string ChatRelayLine(uint16_t id, const std::string& name, const std::string& brand, const std::string& text) {
++    const std::string t = Clean(text, kMaxChat);
++    if (t.empty()) return std::string();
++    std::string n = Clean(name, kMaxName);
++    if (n.empty()) n = "Player";
++    std::string b = CleanBrand(brand);
++    if (b.empty()) b = kBrandCoopFusion;
++    return "CHAT|" + std::to_string(id) + "|" + n + "|" + b + "|" + t + "\n";
++}
++
++void Link::Reset() {
++    std::scoped_lock lock(m_mutex);
++    m_wired = false;
++    m_serverBrand.clear();
++    m_brands.clear();
++    m_inbox.clear();
++}
++
++bool Link::OnLine(const std::string& line, uint16_t localId) {
++    if (line.rfind("WIRE|", 0) == 0) {
++        const auto f = Split(line, 4);
++        if (f.size() < 3 || std::atoi(f[1].c_str()) < 1) return true;
++        std::scoped_lock lock(m_mutex);
++        m_wired = true;
++        m_serverBrand = CleanBrand(f[2]);
++        return true;
++    }
++    if (line.rfind("WIRE_PEER|", 0) == 0) {
++        const auto f = Split(line, 3);
++        uint16_t id = 0;
++        if (f.size() < 3 || !ParseId(f[1], id) || id == localId) return true;
++        const std::string b = CleanBrand(f[2]);
++        std::scoped_lock lock(m_mutex);
++        if (b.empty()) m_brands.erase(id); else m_brands[id] = b;
++        return true;
++    }
++    if (line.rfind("CHAT|", 0) == 0) {
++        const auto f = Split(line, 5);   // CHAT|id|name|brand|text (the text may be anything but a line break)
++        uint16_t id = 0;
++        if (f.size() < 5 || !ParseId(f[1], id) || id == localId) return true;
++        Chat c;
++        c.id = id;
++        c.name = Clean(f[2], kMaxName);
++        c.brand = CleanBrand(f[3]);
++        c.text = Clean(f[4], kMaxChat);
++        c.atMs = NowMs();
++        if (c.text.empty()) return true;
++        std::scoped_lock lock(m_mutex);
++        if (m_inbox.size() < 64) m_inbox.push_back(c);
++        m_feed.push_back(std::move(c));
++        if (m_feed.size() > kFeedMax) m_feed.erase(m_feed.begin(), m_feed.begin() + (m_feed.size() - kFeedMax));
++        return true;
++    }
++    if (line.rfind("REMOVE|", 0) == 0) {
++        uint16_t id = 0;
++        if (ParseId(line.substr(7), id)) { std::scoped_lock lock(m_mutex); m_brands.erase(id); }
++        return false;   // CoopClient still handles REMOVE itself
++    }
++    return false;
++}
++
++bool Link::Wired() const { std::scoped_lock lock(m_mutex); return m_wired; }
++std::string Link::ServerBrand() const { std::scoped_lock lock(m_mutex); return m_serverBrand; }
++
++std::string Link::PeerBrand(uint16_t id) const {
++    std::scoped_lock lock(m_mutex);
++    const auto it = m_brands.find(id);
++    return it == m_brands.end() ? std::string() : it->second;
++}
++
++int Link::CountBrand(const char* brand) const {
++    std::scoped_lock lock(m_mutex);
++    int n = 0;
++    for (const auto& kv : m_brands) if (kv.second == brand) ++n;
++    return n;
++}
++
++std::vector<Chat> Link::DrainChats() {
++    std::scoped_lock lock(m_mutex);
++    auto out = std::move(m_inbox);
++    m_inbox.clear();
++    return out;
++}
++
++std::vector<Chat> Link::Recent(uint64_t nowMs, uint64_t keepMs, size_t max) const {
++    std::scoped_lock lock(m_mutex);
++    std::vector<Chat> out;
++    for (auto it = m_feed.rbegin(); it != m_feed.rend() && out.size() < max; ++it)
++        if (nowMs - it->atMs <= keepMs) out.push_back(*it);
++    std::reverse(out.begin(), out.end());
++    return out;
++}
++
++void Link::AddLocal(const Chat& c) {
++    std::scoped_lock lock(m_mutex);
++    m_feed.push_back(c);
++    if (m_feed.size() > kFeedMax) m_feed.erase(m_feed.begin(), m_feed.begin() + (m_feed.size() - kFeedMax));
++}
++
++}  // namespace MpWire
+diff --git a/coopfusion/transport/mp_wire.h b/coopfusion/transport/mp_wire.h
+new file mode 100644
+index 0000000..d1cbdd8
+--- /dev/null
++++ b/coopfusion/transport/mp_wire.h
+@@ -0,0 +1,78 @@
++// MP Wire 1 - crossplay link between CoopFusion32 (libCoopFusion.so) and MP (libMP.so).
++//
++// libMP already joins CoopFusion32 servers as a normal co-op player (JOIN / INPUT / PLAYER / SHOTX ...).
++// MP Wire adds a few extra lines on the same TCP connection so both mods know about each other and can chat:
++//
++//   client -> server   WIRE|1|<brand>|<version>        "I speak MP Wire 1" (brand: CF = CoopFusion32, MP = libMP)
++//   server -> client   WIRE|1|<brand>|<version>        answer to the sender: the link is on
++//   server -> clients  WIRE_PEER|<id>|<brand>          player <id> plays with <brand> (sent to everybody,
++//                                                      and to a new player for everybody already wired)
++//   client -> server   CHAT|<text>                     a chat line (max 120 chars, no '|', no line breaks)
++//   server -> clients  CHAT|<id>|<name>|<brand>|<text> relayed to everybody except the sender
++//
++// Everything is additive: a stock CoopFusion32 build, a stock server and an older libMP ignore lines they do
++// not know, so mixed versions still play together (just without chat / tags).
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++#include <mutex>
++#include <string>
++#include <unordered_map>
++#include <vector>
++
++namespace MpWire {
++
++constexpr int kVersion = 1;
++constexpr const char* kBrandCoopFusion = "CF";
++constexpr const char* kBrandMP = "MP";
++constexpr const char* kCoopFusionVersion = "CoopFusion32";
++constexpr size_t kMaxChat = 120;
++constexpr size_t kMaxName = 14;
++constexpr uint64_t kChatMinGapMs = 400;   // server side: one chat line per 400 ms per player
++
++uint64_t NowMs();
++// printable ASCII only, '|' and control characters become '_', cut to `max`
++std::string Clean(const std::string& s, size_t max);
++// a brand is 1..8 letters / digits, upper case ("CF", "MP")
++std::string CleanBrand(const std::string& s);
++
++std::string HelloLine(const char* brand = kBrandCoopFusion, const char* version = kCoopFusionVersion);
++std::string ChatSendLine(const std::string& text);   // "" when the text is empty after cleaning
++std::string PeerLine(uint16_t id, const std::string& brand);
++std::string ChatRelayLine(uint16_t id, const std::string& name, const std::string& brand, const std::string& text);
++
++struct Chat {
++    uint16_t id = 0;
++    std::string name, brand, text;
++    uint64_t atMs = 0;
++};
++
++// The client side of the link (one per CoopClient). Thread safe.
++class Link {
++public:
++    void Reset();
++    // Feed every line the server sends. Returns true when the line was an MP Wire line (then it needs no
++    // other handling). REMOVE|<id> is watched (the brand of that id is forgotten) but returns false.
++    bool OnLine(const std::string& line, uint16_t localId);
++
++    bool Wired() const;                          // the server answered WIRE
++    std::string ServerBrand() const;
++    std::string PeerBrand(uint16_t id) const;    // "" = not wired (a stock CoopFusion32 player)
++    bool IsMpPlayer(uint16_t id) const { return PeerBrand(id) == kBrandMP; }
++    int CountBrand(const char* brand) const;
++
++    std::vector<Chat> DrainChats();                                       // new lines since the last call
++    std::vector<Chat> Recent(uint64_t nowMs, uint64_t keepMs, size_t max) const;   // for a HUD feed
++    void AddLocal(const Chat& c);                                         // show our own line in the feed
++
++private:
++    mutable std::mutex m_mutex;
++    bool m_wired = false;
++    std::string m_serverBrand;
++    std::unordered_map<uint16_t, std::string> m_brands;
++    std::vector<Chat> m_inbox;
++    std::vector<Chat> m_feed;
++};
++
++}  // namespace MpWire
+diff --git a/coopfusion/world/game_hooks.cpp b/coopfusion/world/game_hooks.cpp
+index a0e2e2d..1c7c4d9 100644
+--- a/coopfusion/world/game_hooks.cpp
++++ b/coopfusion/world/game_hooks.cpp
+@@ -770,6 +770,7 @@ void LoadNetworkPedModel(uint16_t modelId)
+     CStreaming::LoadAllRequestedModels(false);
+ }
+ 
++static VehicleExtendedState CaptureVehicleExtendedState(CVehicle* vehicle);   // used before its definition
+ static void InvalidateLocalSpecialIdentitiesForModel(uint16_t modelIndex)
+ {
+     for (auto it = g_localSpecialIdentities.begin(); it != g_localSpecialIdentities.end();) {

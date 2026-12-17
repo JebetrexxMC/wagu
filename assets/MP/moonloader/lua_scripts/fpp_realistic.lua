@@ -1,15 +1,15 @@
--- ZyZ First Person for MP (Android MonetLoader) 2.0-mp
+-- FPP for MP (Android MonetLoader) 2.0-mp
 -- Replaces "FPP Realistic" 1.2-mp (same file name, so the Script Manager keeps one first person script).
 --
--- Rebuilt from "ZyZ First Person" 0.8.3 (libZyZFirstPerson64.so, AML mod by ZyZz reincarnate), itself a port of
+-- Rebuilt from an AML first person mod (0.8.3), itself a port of
 -- "Ultimate First Person Mod [SA]" by peter_99. The native mod only exists for 64-bit and hooks the camera in C++;
 -- this script does the same job from Lua so it runs on 32-bit and 64-bit MP alike. What was taken from the mod
 -- (read out of the .so with Ghidra):
---   * the full settings list: the same ZyZFirstPerson.ini sections and keys (General / Camera / Switches / Input /
+--   * the full settings list: the same FPP.ini sections and keys (General / Camera / Switches / Input /
 --     OnFoot / Vehicle / Body / Weapons / Effects) with the mod's own defaults and limits;
 --   * the per-weapon recoil and sights table (pitch kick, roll, time, kick end, sights FOV) and the [Weapon.N]
 --     overrides;
---   * the "cinematic" animation list (moonloader/config/ZyZFirstPerson/cinematic_anim_names.txt): while one of those
+--   * the "cinematic" animation list (moonloader/config/FPP/cinematic_anim_names.txt): while one of those
 --     plays (climbing, getting up, falling, dancing, eating, shops...) the view goes third person, or follows the
 --     body when Body > CinematicOnFoot is on;
 --   * Source style movement (SourceSpeed: running speed, sprint x1.4, crouched x0.35, aiming x0.8; Accelerate,
@@ -22,15 +22,15 @@
 --   /fpp      first person on / off
 --   /fppcfg   settings menu (also: tap the FP button on the left)
 
-script_name('ZyZ First Person')
-script_author('ZyZz reincarnate (mod), peter_99 (PC original), MP port')
+script_name('FPP')
+script_author('MP')
 script_version('2.0-mp')
 
 local imgui = require 'mimgui'
 local inicfg = require 'inicfg'
 local ffi = require 'ffi'
 
--- ---------------------------------------------------------------- settings (ZyZFirstPerson.ini)
+-- ---------------------------------------------------------------- settings (FPP.ini)
 -- { section, key, type ('b' bool, 'i' int, 'f' float), default, min, max }  - same as the native mod
 local SPEC = {
     { 'General', 'ConfigVersion', 'i', 16, 1, 1000 }, { 'General', 'Enabled', 'b', true },
@@ -86,7 +86,13 @@ local WEAPON = {
     [38] = { 0.6, 0.6, 120, 0.4, 0 },
 }
 
-local INI = 'ZyZFirstPerson.ini'
+local INI = 'FPP.ini'
+do  -- carry over settings saved under the old file name
+    local dir = getWorkingDirectory() .. '/config/'
+    if not doesFileExist(dir .. INI) and doesFileExist(dir .. 'ZyZFirstPerson.ini') then
+        os.rename(dir .. 'ZyZFirstPerson.ini', dir .. INI)
+    end
+end
 local defaults = {}
 for _, s in ipairs(SPEC) do
     defaults[s[1]] = defaults[s[1]] or {}
@@ -110,7 +116,7 @@ local function C(sec, key)
 end
 local function F(sec, key) local v = tonumber(C(sec, key)); return (v and v == v) and v or defaults[sec][key] end
 local function B(sec, key) local v = C(sec, key); return v == true or v == 1 or v == 'true' end
-local function log(lvl, s) if F('General', 'LogLevel') >= lvl then print('[zyzfp] ' .. s) end end
+local function log(lvl, s) if F('General', 'LogLevel') >= lvl then print('[fpp] ' .. s) end end
 
 -- per weapon: built-in table, overridden by a [Weapon.N] section (RecoilPitch, RecoilRoll, RecoilTime, RecoilKick,
 -- Recoil=0 to switch off, AimDownSights=0, SightsFOV)
@@ -134,7 +140,8 @@ end
 local CINE = {}
 local function loadCinematic()
     CINE = {}
-    local f = io.open(getWorkingDirectory() .. '/config/ZyZFirstPerson/cinematic_anim_names.txt', 'r')
+    local f = io.open(getWorkingDirectory() .. '/config/FPP/cinematic_anim_names.txt', 'r')
+        or io.open(getWorkingDirectory() .. '/config/ZyZFirstPerson/cinematic_anim_names.txt', 'r')
     if f then
         for raw in f:lines() do
             local l = raw:gsub('[%s\r]+', '')
@@ -616,10 +623,9 @@ imgui.OnFrame(function() return menu[0] end, function(self)
     local sw, sh = getScreenResolution()
     imgui.SetNextWindowPos(imgui.ImVec2(sw / 2, sh / 2), imgui.Cond.FirstUseEver, imgui.ImVec2(0.5, 0.5))
     imgui.SetNextWindowSize(imgui.ImVec2(math.min(sw * 0.6, 760), sh * 0.75), imgui.Cond.FirstUseEver)
-    if imgui.Begin('ZyZ First Person 2.0-mp', menu) then
+    if imgui.Begin('FPP 2.0-mp', menu) then
         local on = imgui.new.bool(fpOn)
         if imgui.Checkbox('First person', on) then toggle(on[0]) end
-        imgui.SameLine(); imgui.TextDisabled('(ZyZz reincarnate, peter_99)')
         if imgui.BeginTabBar('t') then
             for _, tab in ipairs(TABS) do
                 if imgui.BeginTabItem(tab) then
@@ -639,7 +645,7 @@ imgui.OnFrame(function() return menu[0] end, function(self)
                             end
                         end
                     end
-                    if tab == 'Weapons' then imgui.TextDisabled('Per weapon: add [Weapon.<id>] to ZyZFirstPerson.ini (RecoilPitch, RecoilRoll, RecoilTime, RecoilKick, SightsFOV, Recoil, AimDownSights).') end
+                    if tab == 'Weapons' then imgui.TextDisabled('Per weapon: add [Weapon.<id>] to FPP.ini (RecoilPitch, RecoilRoll, RecoilTime, RecoilKick, SightsFOV, Recoil, AimDownSights).') end
                     if tab == 'MP' then imgui.TextDisabled('First Person Aim keeps first person while aiming (shots may not follow the view). Off = the game aim camera, zoomed to the sights.') end
                     if tab == 'Body' and imgui.Button('Reload cinematic list') then loadCinematic() end
                     if ch then save() end
@@ -668,7 +674,7 @@ function main()
     if fpOn then
         printStringNow('First person ON - drag right side to look, tap FP for the menu, hold FP or /fpp to switch', 2500)
     end
-    log(1, 'ZyZ First Person 2.0-mp' .. (getBone and '' or ' (head bone not found, using the body position)'))
+    log(1, 'FPP 2.0-mp' .. (getBone and '' or ' (head bone not found, using the body position)'))
     while true do
         wait(0)
         local ok, err = pcall(update)

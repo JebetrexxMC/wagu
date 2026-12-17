@@ -23,6 +23,7 @@ enum { LT_INTERNET = 0, LT_FAVORITES, LT_HOSTED, LT_ADD, LT_PLAYERS, LT_BANS, LT
        LT_ABOUT,                                                                         // 4.13.42: About (author, links, credit / copyright notice)
        LT_SECTIONS };
 static int   s_nLTab = LT_INTERNET;
+static const bool kShowOmpTab = false;   // 5.02.85: the open.mp top tab is hidden (code kept, set true to show it again)
 static int   s_nInetSub = 0;   // 3.58: Internet = PUBLIC (default + custom servers) || FEATURED (the 24/7 Broker servers)
 static bool  s_bLauncherCloseReq = false;   // 3.39: close the launcher (e.g. Server settings opens a dialog in game)
 static int   s_nLSel = -1;                         // selected row
@@ -2835,8 +2836,10 @@ static void RenderLauncher(void* openPtr)
                              (s_nLTab >= LT_SECTIONS && s_nLTab - LT_SECTIONS < FloatMenu::SectionCount()) ? FloatMenu::SectionTitle(s_nLTab - LT_SECTIONS) : "";
             dl->AddText(ImVec2(x, y + (btnH - ImGui::GetTextLineHeight()) * 0.5f), IM_COL32_WHITE, pt);
         }
+        if(!kShowOmpTab && s_nLTab == LT_INTERNET && s_nInetSub == 2) s_nInetSub = 0;   // 5.02.85: never stay on the hidden tab
         for(int i = 0; i < 6 && listTab; ++i)
         {
+            if(!kShowOmpTab && tabs[i].tab == LT_INTERNET && tabs[i].sub == 2) continue;   // 5.02.85: open.mp tab hidden
             ImVec2 ts = ImGui::CalcTextSize(tabs[i].t);
             float tw = ts.x + UI::S(44);
             ImVec2 ta(x, y), tb(x + tw, y + btnH);
