@@ -58,7 +58,7 @@ from ghstore import GhStore
 from livefeed import LiveFeed, TOPIC as FEED_TOPIC
 from lobbystat import LobbyStat, LOBBY_TOPIC
 
-VERSION = "5.02.82"
+VERSION = "5.02.97"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("mpbot")
 

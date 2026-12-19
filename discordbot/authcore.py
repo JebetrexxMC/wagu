@@ -42,6 +42,10 @@ APPS = ("game", "game-sa", "game-vc", "moquil", "tde", "web")
 PBKDF2_ROUNDS = 200_000
 USER_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
 GENDERS = ("Male", "Female", "Other")
+NAME_HOLD = 30 * 24 * 3600       # 5.02.97: a /delete'd username stays reserved for its own Discord 30 days
+RELINK_TTL = 90 * 24 * 3600      # 5.02.97: phones of a /delete'd account follow it when the same Discord makes it again
+# 5.02.97: one formal answer for every refused take-over try (no hint for a hijacker which part failed)
+SOMETHING_WRONG = "Something went wrong. Check your connection (Wi-Fi or mobile data) and try again later."
 
 
 def _now():
@@ -103,6 +107,12 @@ class AuthCore:
         # accounts + deleted, so a smaller database after a /delete is not taken for a lost one.
         self.db.execute("""CREATE TABLE IF NOT EXISTS deleted(
             user_lc TEXT NOT NULL, discord_id TEXT NOT NULL, at INTEGER NOT NULL)""")
+        # 5.02.97: the phones (hashed auth_device id) of a /delete'd account. When the SAME Discord makes the
+        # same username again, these phones are logged in to the new account by themselves (they were offline
+        # for ever: their saved login was for the old account). Never used for another Discord.
+        self.db.execute("""CREATE TABLE IF NOT EXISTS deleted_devs(
+            dev TEXT NOT NULL, user_lc TEXT NOT NULL, discord_id TEXT NOT NULL, at INTEGER NOT NULL,
+            PRIMARY KEY(dev, user_lc))""")
         self.db.commit()
         self.changed = 0        # 5.00.05: time of the last account change (main.py saves the database to GitHub)
         self.sessions = {}      # sid -> {key, broker, seen, code, vtoken, vdiscord, vname, vexp}
@@ -198,6 +208,37 @@ class AuthCore:
     def account_count(self):
         with self.lock:
             return self.db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0]
+
+    # ---------------------------------------------------------------- 5.02.97: deleted names + relink
+    def _name_held(self, user_lc, discord_id):
+        """True = this username was /delete'd by ANOTHER Discord less than NAME_HOLD ago (reserved for its owner)."""
+        row = self.db.execute("SELECT discord_id FROM deleted WHERE user_lc=? AND at>=? ORDER BY at DESC LIMIT 1",
+                              (user_lc, _now() - NAME_HOLD)).fetchone()
+        return bool(row) and row[0] != str(discord_id)
+
+    def _relink_deleted(self, user_lc, discord_id):
+        """The same Discord made a /delete'd username again: its old phones get a saved login of the new account
+        (reissue -> op=sync), so they show online again after a game restart. -> number of phones."""
+        t = _now()
+        self.db.execute("DELETE FROM deleted_devs WHERE at<?", (t - RELINK_TTL,))
+        rows = self.db.execute("SELECT dev FROM deleted_devs WHERE user_lc=? AND discord_id=?", (user_lc, str(discord_id))).fetchall()
+        for (dk,) in rows:
+            self._register_dev_key(dk, user_lc, str(discord_id), "game")
+            self._queue_login(dk, user_lc)
+        self.db.execute("DELETE FROM deleted_devs WHERE user_lc=? AND discord_id=?", (user_lc, str(discord_id)))
+        return len(rows)
+
+    def _relink_phone(self, dk):
+        """op=sync from a phone with no working login: was it a phone of a /delete'd account that its Discord made
+        again? Then it is logged in to the new one now. -> user_lc or None."""
+        for (ulc, did) in self.db.execute("SELECT user_lc, discord_id FROM deleted_devs WHERE dev=? AND at>=? ORDER BY at DESC",
+                                          (dk, _now() - RELINK_TTL)).fetchall():
+            a = self._account("user_lc", ulc)
+            if a and a["discord_id"] == did:
+                self._register_dev_key(dk, ulc, did, "game")
+                self.db.execute("DELETE FROM deleted_devs WHERE dev=? AND user_lc=?", (dk, ulc))
+                return ulc
+        return None
 
     # ---------------------------------------------------------------- housekeeping
     def _expire(self):
@@ -315,6 +356,8 @@ class AuthCore:
                 return False, "This Discord already has %d game accounts (the limit): %s. Remove one with /delete first." % (len(al), ", ".join(x["user"] for x in al)), []
             if self._account("user_lc", user.lower()):
                 return False, "That username is taken", []
+            if self._name_held(user.lower(), discord_id):     # 5.02.97: someone else's just-deleted name
+                return False, SOMETHING_WRONG, []
             salt, t = secrets.token_hex(16), _now()
             self.db.execute("INSERT INTO accounts(user,user_lc,discord_id,discord_name,pass_hash,salt,rounds,gender,age,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
                             (user, user.lower(), str(discord_id), _clean(discord_name, 40), self._hash(pw, salt, PBKDF2_ROUNDS), salt, PBKDF2_ROUNDS, gender, age, t))
@@ -325,6 +368,7 @@ class AuthCore:
                 self._queue_login(dk, user.lower())
                 phones += 1
             self.db.execute("DELETE FROM pending WHERE discord_id=?", (str(discord_id),))
+            phones += self._relink_deleted(user.lower(), discord_id)   # 5.02.97: its old phones come back online
             self.db.commit()
             self.changed = _now()
             return True, (user, phones), self._pushes_for(discord_id)
@@ -344,6 +388,9 @@ class AuthCore:
                 return False, "That is not one of your accounts. Yours: %s." % ", ".join(x["user"] for x in al), []
             ulc = a["user"].lower()
             keys = {r[0] for r in self.db.execute("SELECT dev FROM devices WHERE discord_id=?", (str(discord_id),)).fetchall()}
+            # 5.02.97: remember its phones (hashed ids only) for a re-create by this same Discord
+            self.db.execute("INSERT OR REPLACE INTO deleted_devs(dev,user_lc,discord_id,at) SELECT dev,user_lc,?,? FROM devices WHERE user_lc=?",
+                            (str(discord_id), _now(), ulc))
             for t in ("remember", "devices", "reissue"):
                 self.db.execute(f"DELETE FROM {t} WHERE user_lc=?", (ulc,))
             self.db.execute("DELETE FROM accounts WHERE user_lc=?", (ulc,))
@@ -445,6 +492,16 @@ class AuthCore:
                 self.db.execute("DELETE FROM remember WHERE user_lc=? AND dev=?", (user_lc, dk))
                 self.db.execute("INSERT INTO remember(tok,user_lc,dev,created,expires) VALUES(?,?,?,?,?)",
                                 (self._tok_key(tok), user_lc, dk, t, t + REMEMBER_TTL))
+            else:
+                # 5.02.97: a phone of a /delete'd account that the same Discord made again (same name): online again
+                # instead of "Offline - log in again" (the dead old login is replaced by a new one for this phone)
+                ulc = self._relink_phone(dk)
+                if ulc:
+                    user_lc, tok = ulc, secrets.token_hex(16)
+                    self.db.execute("DELETE FROM remember WHERE user_lc=? AND dev=?", (user_lc, dk))
+                    self.db.execute("INSERT INTO remember(tok,user_lc,dev,created,expires) VALUES(?,?,?,?,?)",
+                                    (self._tok_key(tok), user_lc, dk, t, t + REMEMBER_TTL))
+                    self.changed = t
         self.db.commit()
         gone = self._gone(have)
         # 5.02.81: the saved login the phone sent is not valid (its account was /delete'd - maybe made again with the
@@ -666,9 +723,12 @@ class AuthCore:
                 return {"ok": 0, "err": "This Discord already has %d game accounts (the limit): %s. Log in." % (len(al), ", ".join(x["user"] for x in al))}
             if self._account("user_lc", user.lower()):
                 return {"ok": 0, "err": "That username is taken"}
+            if self._name_held(user.lower(), s["vdiscord"]):   # 5.02.97: someone else's just-deleted name
+                return {"ok": 0, "err": SOMETHING_WRONG}
             salt = secrets.token_hex(16)
             self.db.execute("INSERT INTO accounts(user,user_lc,discord_id,discord_name,pass_hash,salt,rounds,gender,age,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
                             (user, user.lower(), s["vdiscord"], s["vname"], self._hash(pw, salt, PBKDF2_ROUNDS), salt, PBKDF2_ROUNDS, gender, int(age), _now()))
+            self._relink_deleted(user.lower(), s["vdiscord"])   # 5.02.97: its other old phones come back online
             self.db.commit()
             s["vtoken"] = None
             self._forget_dev(s, s["vdiscord"])

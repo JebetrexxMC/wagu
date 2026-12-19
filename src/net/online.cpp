@@ -3,6 +3,7 @@
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include "server.h"   // MP_NowMs
+#include <time.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -1805,6 +1806,9 @@ static int RegionFromName(std::string v)
     if(v == "as" || v == "asia-pacific" || v == "apac" || v == "sea") return REGION_ASIA;
     if(v == "eu") return REGION_EUROPE;
     if(v == "us" || v == "usa" || v == "north america" || v == "northamerica") return REGION_NA;
+    // 5.02.97: NA extra support (ARIN area: US, Canada, Caribbean + Mexico players far from Los Angeles)
+    if(v == "na-west" || v == "na-east" || v == "us-west" || v == "us-east" || v == "us-central" || v == "canada" || v == "ca" ||
+       v == "mexico" || v == "mx" || v == "caribbean" || v == "arin" || v == "americas" || v == "nam") return REGION_NA;
     if(v == "oc" || v == "au" || v == "australia" || v == "oce") return REGION_OCEANIA;
     return -1;
 }
@@ -2200,6 +2204,16 @@ static bool HaveRegion(int r)
     return false;
 }
 
+// 5.02.97: NA extra support. The ARIN area is huge (US East coast, Canada, Alaska, Hawaii, the Caribbean, 31 mobile
+// carriers with CGNAT, 72 VPN providers): from far away the Los Angeles broker can measure a few ms worse than Europe,
+// so far NA players were split from the other NA players (and their servers). A phone whose clock is on an Americas
+// time zone (UTC-3 .. UTC-11) keeps NA when its ping is close to the best one (+35 ms or +25 %).
+static bool AmericasTimeZone()
+{
+    time_t t = time(nullptr); struct tm lt; localtime_r(&t, &lt);
+    const long off = lt.tm_gmtoff;   // seconds east of UTC
+    return off <= -3 * 3600 && off >= -11 * 3600;
+}
 static int AutoRegion()
 {
     int best = -1, bestMs = 0;
@@ -2207,6 +2221,16 @@ static int AutoRegion()
     {
         int ms = s_RegionPing[r];
         if(ms >= 0 && (best < 0 || ms < bestMs)) { best = r; bestMs = ms; }
+    }
+    if(best >= 0 && best != REGION_NA && s_RegionPing[REGION_NA] >= 0 && AmericasTimeZone())
+    {
+        const int na = s_RegionPing[REGION_NA];
+        if(na <= bestMs + 35 || na <= bestMs + bestMs / 4)
+        {
+            static int s_nLogged = -1;
+            if(s_nLogged != best) { s_nLogged = best; OLOG("5.02.97: Americas time zone - NA kept (%d ms, %s %d ms)", na, g_MPRegionNames[best], bestMs); }
+            best = REGION_NA;
+        }
     }
     // 2.23: every region measured and down -> want none (stay on the public lobby), do not keep
     // aiming for the chosen region and dropping the working connection for it every minute

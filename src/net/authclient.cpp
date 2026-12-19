@@ -337,7 +337,7 @@ void AuthClient::Tick(uint64_t now)
             if(Online::AuthLinkUp() && now - m_nLastHello > 2500) { m_nLastHello = now; Send({ { "op", "hello" }, { "rid", "h" }, { "dev", device } }); }
             // 3.21.7: the broker answers but the bot doesn't -> the bot is down, not the phone's internet
             if(Online::AuthLinkUp() && now - stateAt > 12000) err = "The MP login bot is offline right now (not your internet). It comes back by itself - live status: mpsamp-open.github.io/railway.html";
-            else if(now - stateAt > 25000) err = "Can't reach the login server. Check your internet.";
+            else if(now - stateAt > 25000) err = "Something went wrong. Check your connection (Wi-Fi or mobile data) and try again.";   // 5.02.97: formal
             break;
         case CODE:
             if(!codeAt || codeAt == 1) { if(codeAt == 1) codeAt = now; }
@@ -345,7 +345,7 @@ void AuthClient::Tick(uint64_t now)
             if(codeAt == 0 && now - stateAt > 6000 && code[0]) { stateAt = now; NewCode(); }   // no answer yet: send again
             break;
         case BUSY: case TICKET:
-            if(now - stateAt > AUTH_BUSY_MS) { err = "No answer from the login server. Try again."; Set(state == TICKET ? LOGIN : m_AfterLink); }
+            if(now - stateAt > AUTH_BUSY_MS) { err = "Something went wrong. Check your connection (Wi-Fi or mobile data) and try again."; Set(state == TICKET ? LOGIN : m_AfterLink); }
             break;
         default: break;
     }

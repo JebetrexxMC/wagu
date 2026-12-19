@@ -390,7 +390,7 @@ static void LSetFav(const char* name, int port, bool on)
 
 // 5.02.96: a small gamemode icon in front of every featured server name (like the website's row icons):
 // default = star, Brief Case War = briefcase, MW3 = crosshair, Roleplay = city, Day Z = hand print, Rocket League = ball
-static void LFeatIcon(ImDrawList* dl, int kind, ImVec2 c, float r, ImU32 col)
+[[maybe_unused]] static void LFeatIcon(ImDrawList* dl, int kind, ImVec2 c, float r, ImU32 col)
 {
     const ImU32 bg = IM_COL32(12, 14, 18, 230), w = IM_COL32(245, 247, 250, 255);
     const float t = fmaxf(1.5f, r * 0.14f);
@@ -1555,7 +1555,7 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
             // row: slate base, the server background picture on the left fading into the row (CS:GO)
             dl->AddRectFilled(a, ImVec2(a.x + W, a.y + rowH), (i & 1) ? IM_COL32(30, 34, 40, 110) : IM_COL32(44, 49, 56, 110));   // 4.05.1: see-through rows
             ImVec2 uv(1, 1);
-            if(void* bt = LRowBg(r, &uv))
+            if(void* bt = (r.bg ? HUD::Texture(r.bg, &uv) : nullptr))   // 5.02.97: no server logo icon box in the list rows (featured / LAN)
             {
                 float bw = W * 0.46f;
                 LImageCoverFade(dl, bt, uv, a, ImVec2(a.x + bw, a.y + rowH), 150, 0.45f);   // 4.08: soft fade on the right edge, no cut
@@ -1582,7 +1582,7 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
             dl->PushClipRect(ImVec2(a.x + cName, a.y), ImVec2(a.x + cMode - UI::S(10), a.y + rowH), true);
             float nx = a.x + cName;
             if(r.on) { dl->AddCircleFilled(ImVec2(nx + UI::S(7), a.y + rowH * 0.5f), UI::S(6), IM_COL32(90, 200, 90, 255)); nx += UI::S(22); }
-            if(r.kind == 0 || (r.kind >= 3 && r.kind <= 7)) { const float ir = UI::S(13); LFeatIcon(dl, r.kind, ImVec2(nx + ir, a.y + rowH * 0.5f), ir, LModeColor(r)); nx += ir * 2 + UI::S(10); }   // 5.02.96
+            // 5.02.97: no gamemode icon box in front of featured server names any more (5.02.96 drew one), SA / VC / GTA III
             if(LIsFav(r.name, r.port)) { LStar(dl, ImVec2(nx + UI::S(9), a.y + rowH * 0.5f), UI::S(9), IM_COL32(240, 200, 60, 255), true); nx += UI::S(24); }
             char nm[80]; snprintf(nm, sizeof(nm), "%s%s", r.kind == 0 ? MP_DEFAULT_DISPLAY_NAME : r.name, r.kind == 0 ? "  (default)" : (r.mine ? "  (yours)" : ""));   // 5.02.31: Broker MQQ
             dl->AddText(ImVec2(nx, ty), nameCol, nm);
