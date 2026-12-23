@@ -22,7 +22,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       V: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq autoconf automake libtool zip >/dev/null
       - name: Build sockperf + netperf for Android

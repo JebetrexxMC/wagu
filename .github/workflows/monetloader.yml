@@ -23,7 +23,7 @@ jobs:
       run:
         working-directory: MonetLoaderOSS
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Host tools
         run: sudo apt-get update && sudo apt-get install -y gcc-multilib ninja-build zip lua-filesystem
       - uses: nttld/setup-ndk@v1
@@ -63,7 +63,7 @@ jobs:
       - name: Lua libraries (dist)
         run: |
           mkdir -p out && cd dist && zip -qr9 ../out/monetloader-dist.zip . && cd .. && ls -la out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: monetloader-mp
           path: MonetLoaderOSS/out/

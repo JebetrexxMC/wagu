@@ -20,8 +20,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -52,7 +52,7 @@ jobs:
           SDK=$ANDROID_HOME bash moquil/build.sh
           mv moquil/Moquil.apk .
           unzip -l Moquil.apk | grep -E "classes.dex|assets/www/index.html"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Moquil
           path: Moquil.apk

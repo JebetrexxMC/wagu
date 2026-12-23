@@ -20,15 +20,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v6
       - name: Check the site
         run: test -f docs/index.html && du -sh docs
       # 3.37: wagu is the website again (the openmp.com repo is no longer used): the full site +
       # downloads/ (latest release files under stable names + the server source for Termux)
       - name: Build the site
         run: python3 tools/publish_site.py "" _site && du -sh _site
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           name: github-pages
           path: _site
@@ -41,7 +41,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         continue-on-error: true
         with:
           artifact_name: github-pages
@@ -51,7 +51,7 @@ jobs:
         run: sleep 20
       - id: deployment2
         if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages
           timeout: 2400000

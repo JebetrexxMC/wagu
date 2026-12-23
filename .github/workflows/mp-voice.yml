@@ -20,8 +20,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -52,7 +52,7 @@ jobs:
           SDK=$ANDROID_HOME bash voicehelper/build.sh
           mv voicehelper/MP-Voice.apk .
           unzip -l MP-Voice.apk | grep -E "classes.dex|assets/global_click.mp3"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: MP-Voice
           path: MP-Voice.apk

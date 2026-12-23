@@ -20,12 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: |
             gta3aml
             .github
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -51,7 +51,7 @@ jobs:
           export NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018
           OUT_APK=$PWD/GTA3-AML.apk WORK=$RUNNER_TEMP/gta3 bash gta3aml/build.sh
           sha256sum GTA3-AML.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: GTA3-AML
           path: GTA3-AML.apk

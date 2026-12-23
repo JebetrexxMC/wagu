@@ -20,8 +20,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -52,7 +52,7 @@ jobs:
           SDK=$ANDROID_HOME bash textdraweditor/build.sh
           mv textdraweditor/MP-Textdraw-Editor.apk .
           unzip -l MP-Textdraw-Editor.apk | grep -E "classes.dex|assets/www/editor.html"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: MP-Textdraw-Editor
           path: MP-Textdraw-Editor.apk

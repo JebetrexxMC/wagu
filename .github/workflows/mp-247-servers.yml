@@ -68,12 +68,12 @@ jobs:
           elif [ "$n" -gt 0 ]; then echo "A shift is already online - nothing to do."; echo "run=0" >> "$GITHUB_OUTPUT"
           else echo "run=1" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: steps.guard.outputs.run == '1'
 
       - name: Cache server build
         if: steps.guard.outputs.run == '1'
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: server/obj
           key: mp-server-obj-${{ hashFiles('server/Makefile', 'src/net/**', 'server/*.cpp', 'mbedtls/**') }}
@@ -95,7 +95,7 @@ jobs:
 
       - name: Cache crossplay build
         if: steps.guard.outputs.run == '1' && env.OMP_ON == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             crossplay/obj

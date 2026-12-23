@@ -36,13 +36,13 @@ jobs:
             arch: aarch64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: JebetrexxMC/playit-agent
           ref: ${{ inputs.ref || 'master' }}
           path: playit-agent
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
@@ -59,7 +59,7 @@ jobs:
           strip ../out/* || true
           "../out/mp-playitd-linux-${{ matrix.arch }}" --help | head -n 3
           echo "$(git rev-parse --short HEAD)" > ../out/commit.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: playit-${{ matrix.arch }}
           path: out/
@@ -68,7 +68,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: art
       - name: Publish to the playit-mp release
