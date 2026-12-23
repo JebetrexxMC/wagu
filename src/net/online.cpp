@@ -177,7 +177,10 @@ struct Listing
     uint64_t lastSeen;
     int      src;            // 5.01.04: public lobby group it was read on (s_PubList), -1 = our own broker (s_List)
     bool     onRegion;       // 5.01.04: read on a regional broker (s_List): joining moves there, else stay
+    uint32_t cfIp;           // 5.02.91: "^a.b.c.d" = the host's Cloudflare address (network order, 0 = none)
 };
+static bool MP_IsCfIp(uint32_t ipHost);   // 5.02.91: Cloudflare wire (see RegionHostName)
+static uint32_t MP_OwnCfIp();
 
 struct Bridge                 // host side: one local UDP socket per remote player
 {
@@ -997,6 +1000,10 @@ static void HandleListingIn(std::map<uint32_t, Listing>& list, uint32_t tok, con
       l.startUnix = (at && (!c2 || at < c2)) ? (uint32_t)strtoul(at + 1, nullptr, 10) : 0;   // 2.27
       { const char* bang = at ? strchr(at, '!') : nullptr; l.dedicated = bang && (!c2 || bang < c2) && bang[1] == 'd'; }   // 2.29
       { const char* td = at ? strchr(at, '~') : nullptr; int hr = (td && (!c2 || td < c2)) ? atoi(td + 1) : 0; l.hostRtt = (hr > 0 && hr < 5000) ? hr : 0; }   // 4.05.1
+      {   // 5.02.91: "^a.b.c.d" = Cloudflare address of the host (old phones: atoi / strtoul stop at '^')
+          const char* ca = at ? strchr(at, '^') : nullptr; l.cfIp = 0;
+          if(ca && (!c2 || ca < c2)) { char ipb[16]; size_t n = 0; for(const char* q = ca + 1; n < 15 && ((*q >= '0' && *q <= '9') || *q == '.'); ++q) ipb[n++] = *q; ipb[n] = 0;
+              in_addr a; if(inet_pton(AF_INET, ipb, &a) == 1 && MP_IsCfIp(ntohl(a.s_addr))) l.cfIp = a.s_addr; } }
       const char* lg = c2; MP_CopyStr(l.lang, lg ? lg + 1 : "", sizeof(l.lang)); MP_CleanLang(l.lang); }   // 2.25
     MP_CopyStr(l.name, f[6], sizeof(l.name));
     if(!retained) l.confirmed = true;
@@ -1618,7 +1625,10 @@ static void NetThread()
             uint32_t st = s_nHostStart.load();
             // 4.05.1: + "~rtt" = this host's own broker round trip, so a player's list shows the real
             // phone -> broker -> host -> back time (his ping + ours) instead of guessing ours = his
-            char rt[12] = ""; { int r = s_nRtt; if(r > 0 && r < 5000) snprintf(rt, sizeof(rt), "~%d", r); }
+            char rt[32] = ""; { int r = s_nRtt; if(r > 0 && r < 5000) snprintf(rt, sizeof(rt), "~%d", r); }
+            // 5.02.91: + "^a.b.c.d" = our Cloudflare address (Cloudflare One app on this phone, or the 24/7 runner's
+            // Cloudflare Tunnel 10.77.0.1): players with the app join us over UDP through Cloudflare instead of the relay
+            { uint32_t cf = MP_OwnCfIp(); if(cf) { in_addr a; a.s_addr = htonl(cf); char ipb[16]; inet_ntop(AF_INET, &a, ipb, sizeof(ipb)); size_t n = strlen(rt); snprintf(rt + n, sizeof(rt) - n, "^%s", ipb); } }
             if(st)     snprintf(p, sizeof(p), "v1|%u|%d|%d|%d|%d:%d@%u%s%s:%s|%s", hostPort, hp, hm, hr, MP_PROTO_VERSION, ic, st, s_bHostDedicated ? "!d" : "", rt, lg, hostName);   // 2.29: + !d = 24/7   // 2.27: + start time
             else if(lg[0])  snprintf(p, sizeof(p), "v1|%u|%d|%d|%d|%d:%d:%s|%s", hostPort, hp, hm, hr, MP_PROTO_VERSION, ic, lg, hostName);   // 2.25: + language
             else if(ic > 0) snprintf(p, sizeof(p), "v1|%u|%d|%d|%d|%d:%d|%s", hostPort, hp, hm, hr, MP_PROTO_VERSION, ic, hostName);
@@ -2618,6 +2628,26 @@ void Online::SetHostIcon(int icon) { s_nHostIcon = (icon >= 0 && icon <= MP_ICON
 // is used like before (and MPClient falls back to the relay by itself if a direct join is not
 // answered within 2.5 s).
 
+// 5.02.91: Cloudflare wire. 100.96.0.0/12 = a device on the Cloudflare One (WARP) app in our Zero Trust team,
+// 10.77.0.0/24 = the 24/7 runner's Cloudflare Tunnel (server/cloudflare_tunnel.sh). A host with such an address
+// announces it ("^ip"); a player who also has the app probes it like a 24/7 direct address and joins over UDP
+// through Cloudflare. Nothing changes for players without the app. MP_NO_CF=1 turns it off.
+static bool MP_IsCfIp(uint32_t ipHost)
+{
+    return (ipHost & 0xFFF00000u) == 0x64600000u || (ipHost & 0xFFFFFF00u) == 0x0A4D0000u;
+}
+static uint32_t MP_OwnCfIp()   // host order, 0 = none (cached 30 s)
+{
+    static std::atomic<uint32_t> s_ip{0}; static std::atomic<uint64_t> s_at{0};
+    if(getenv("MP_NO_CF")) return 0;
+    uint64_t now = MP_NowMs();
+    if(s_at.load() && now - s_at.load() < 30000) return s_ip.load();
+    uint32_t ip = 0;
+    if(const char* e = getenv("MP_CF_ADDR")) { in_addr a; if(inet_pton(AF_INET, e, &a) == 1) ip = ntohl(a.s_addr); }
+    if(!ip) for(const LanIface& f : LAN::Interfaces()) if(MP_IsCfIp(f.ip)) { ip = f.ip; if((f.ip >> 8) == 0x0A4D00u) break; }
+    s_ip = ip; s_at = now ? now : 1;
+    return ip;
+}
 static std::string RegionHostName(int region)
 {
     for(const Broker& b : s_Brokers)
@@ -2691,13 +2721,16 @@ static void DirectThread()
         if(s_bHostDedicated || getenv("MP_NO_DIRECT")) continue;   // a 24/7 server itself never needs it
         uint64_t now = MP_NowMs();
         struct Cand { uint32_t token; Listing l; bool fresh; };
+        bool cfOn = MP_OwnCfIp() != 0;   // 5.02.91: only a player on the Cloudflare One app can reach "^ip" hosts
         std::vector<Cand> cands;
         {
             std::lock_guard<std::mutex> lk(s_M);
             for(auto& it : s_List)
             {
                 const Listing& l = it.second;
-                if(!l.confirmed || !l.dedicated || l.region < 0 || now - l.lastSeen > LIST_FRESH_MS) continue;
+                if(!l.confirmed || now - l.lastSeen > LIST_FRESH_MS) continue;
+                bool viaRegion = l.dedicated && l.region >= 0, viaCf = l.cfIp && cfOn;   // 5.02.91
+                if(!viaRegion && !viaCf) continue;
                 auto d = s_Direct.find(it.first);
                 bool unknown = d == s_Direct.end() || !d->second.at;
                 if(d != s_Direct.end() && d->second.badUntil > now) continue;
@@ -2709,9 +2742,14 @@ static void DirectThread()
         for(const Cand& c : cands)
         {
             if(!round && !c.fresh) continue;   // new servers right away, the rest every 15 s
-            std::string host = RegionHostName(c.l.region);
+            std::string host = (c.l.dedicated && c.l.region >= 0) ? RegionHostName(c.l.region) : std::string();
             uint32_t ip = 0;
             int rtt = (!host.empty() && ResolveV4(host, &ip)) ? ProbeDirect(ip, c.l.port, c.l.name, c.l.startUnix) : -1;
+            if(c.l.cfIp && cfOn && c.l.cfIp != htonl(MP_OwnCfIp()))   // 5.02.91: through Cloudflare, keep the faster one
+            {
+                int crtt = ProbeDirect(c.l.cfIp, c.l.port, c.l.name, c.l.startUnix);
+                if(crtt >= 0 && (rtt < 0 || crtt < rtt)) { rtt = crtt; ip = c.l.cfIp; }
+            }
             std::lock_guard<std::mutex> lk(s_M);
             DirectInfo& d = s_Direct[c.token];
             d.at = MP_NowMs(); d.port = c.l.port;
