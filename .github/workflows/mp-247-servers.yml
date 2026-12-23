@@ -14,6 +14,8 @@
 #   shows a playit.gg account link on mpsamp-open.github.io/playit.html; the key is saved encrypted
 #   (AUTH_PRIVATE_KEY) as playit.enc on mp247-data, the UDP tunnel + its address are made by themselves. Status for mpsamp-open.github.io/pc.html:
 #   omp247.json on the mp247-data branch. Turn only this server off: variable OMP_CROSSPLAY = off.
+# 5.02.60: + optional Cloudflare Tunnel: secret CF_TUNNEL_TOKEN -> server/cloudflare_tunnel.sh gives the runner the fixed
+#   private address 10.77.0.1 for players on the Cloudflare One (WARP) app. docs/CLOUDFLARE_TUTORIAL.md. Off: variable CLOUDFLARE = off.
 name: MP 24/7 featured servers
 
 on:
@@ -50,6 +52,8 @@ jobs:
       FRP_SERVER: ${{ vars.FRP_SERVER }}       # 5.02.52: own frp tunnel server (HiveMQ/frps-setup.sh), host:7000
       FRP_TOKEN: ${{ secrets.FRP_TOKEN }}
       OMP_PUBLIC_ADDR: ${{ vars.OMP_PUBLIC_ADDR }}
+      CF_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN }}   # 5.02.60: optional Cloudflare Tunnel (server/cloudflare_tunnel.sh)
+      CLOUDFLARE: ${{ vars.CLOUDFLARE || 'auto' }}
     steps:
       - name: Skip if a shift is already running
         id: guard
@@ -126,6 +130,7 @@ jobs:
           # 5.02.48: MP Crossplay 24/7 (open.mp + mp-crossplay.so)
           OMP=0; [ "$OMP_ON" = true ] && [ -f ../crossplay/out/linux/mp-crossplay.so ] && ./omp_crossplay.sh start "$REGION" && OMP=1
           [ "$OMP" = 1 ] && { sleep 6; ./omp_crossplay.sh status; } || echo "open.mp crossplay server not started"
+          ./cloudflare_tunnel.sh start   # 5.02.60: extra wire through Cloudflare (only with the CF_TUNNEL_TOKEN secret)
           FILES="omp247.json playit.json playit.enc playit.port bans.txt homes.txt homes_rp.txt mw3_stats.txt progress.txt ranks.txt rp_citizens.txt dayz_survivors.txt league_stats.txt turf.txt"
           save() {
             rm -rf /tmp/d; mkdir -p /tmp/d
@@ -147,7 +152,7 @@ jobs:
           }
           handover() {
             echo "A newer shift is already online (duplicate) - handing over and stopping this one"
-            save; ./run_24_7.sh stop; ./omp_crossplay.sh stop; exit 0
+            save; ./run_24_7.sh stop; ./omp_crossplay.sh stop; ./cloudflare_tunnel.sh stop; exit 0
           }
           end=$(( $(date +%s) + SHIFT_MIN * 60 ))
           while [ "$(date +%s)" -lt "$end" ]; do
@@ -172,6 +177,7 @@ jobs:
             fi
             ./run_24_7.sh "$REGION" > /dev/null   # restarts a server if its loop ever died
             [ "$OMP" = 1 ] && ./omp_crossplay.sh start "$REGION" > /dev/null   # same for open.mp + the PC tunnel
+            ./cloudflare_tunnel.sh start > /dev/null; ./cloudflare_tunnel.sh status
             [ -f logs/omp.log ] && { echo "== logs/omp.log"; tail -n 2 logs/omp.log; }
             for l in logs/*.log; do [ -f "$l" ] && { echo "== $l"; tail -n 2 "$l"; }; done
           done
@@ -184,4 +190,5 @@ jobs:
           save
           ./run_24_7.sh stop
           ./omp_crossplay.sh stop
+          ./cloudflare_tunnel.sh stop
           exit 0
