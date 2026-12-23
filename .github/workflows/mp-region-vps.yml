@@ -8,6 +8,11 @@
 #        MP_BRIDGE_PASS  any long random text (the same on every region - MpBridge login)
 #        MP_ADMIN_PASS   any long random text (admin / console login)
 #      optional variable MP_EMAIL (Let's Encrypt e-mail)
+#      optional Cloudflare (docs/CLOUDFLARE.md; leave them out and nothing changes):
+#        CF_TUNNEL_TOKEN  secret: Cloudflare Tunnel token -> cloudflared on the VPS (WSS on 443 for the website lobby)
+#                         (CF_TUNNEL_TOKEN_ASIA / _EUROPE / _NA / _OCEANIA = one tunnel per region, used before CF_TUNNEL_TOKEN)
+#        CF_API_TOKEN + CF_ZONE_ID secrets + CF_DOMAIN variable: also point <name>.CF_DOMAIN (DNS only, grey cloud) at the VPS
+#      Cloudflare never carries the game UDP ports and does not lower the game ping (the VPS city does).
 #   3. Actions -> MP region VPS -> Run: region + the VPS IP.
 # The run points the region's DuckDNS name at the VPS, installs HiveMQ + the region's 24/7 server +
 # TLS + tuning (HiveMQ/install.sh, MpBridge on Asia), and checks the broker answers with the "mp" login.
@@ -53,6 +58,14 @@ jobs:
       MP_BRIDGE_PASS: ${{ secrets.MP_BRIDGE_PASS }}
       MP_ADMIN_PASS: ${{ secrets.MP_ADMIN_PASS }}
       MP_EMAIL: ${{ vars.MP_EMAIL }}
+      CF_TUNNEL_TOKEN: ${{ secrets.CF_TUNNEL_TOKEN }}
+      CF_TUNNEL_TOKEN_ASIA: ${{ secrets.CF_TUNNEL_TOKEN_ASIA }}
+      CF_TUNNEL_TOKEN_EUROPE: ${{ secrets.CF_TUNNEL_TOKEN_EUROPE }}
+      CF_TUNNEL_TOKEN_NA: ${{ secrets.CF_TUNNEL_TOKEN_NA }}
+      CF_TUNNEL_TOKEN_OCEANIA: ${{ secrets.CF_TUNNEL_TOKEN_OCEANIA }}
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+      CF_DOMAIN: ${{ vars.CF_DOMAIN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,6 +91,15 @@ jobs:
           WEB_PASS=$(awk -v r="[$REGION]" '$0==r{f=1;next} /^\[/{f=0} f&&/^web_pass=/{sub(/^web_pass=/,"");print;exit}' docs/regions.txt)
           [ -n "$MP_PASS" ] && [ -n "$WEB_PASS" ] || { echo "::error::no [$REGION] logins in docs/regions.txt"; exit 1; }
           echo "::add-mask::$MP_BRIDGE_PASS"; echo "::add-mask::$MP_ADMIN_PASS"
+          # optional Cloudflare Tunnel token: the region's own secret first, then the shared one
+          case "$REGION" in Asia) t=$CF_TUNNEL_TOKEN_ASIA;; Europe) t=$CF_TUNNEL_TOKEN_EUROPE;; NA) t=$CF_TUNNEL_TOKEN_NA;; Oceania) t=$CF_TUNNEL_TOKEN_OCEANIA;; esac
+          t=${t:-$CF_TUNNEL_TOKEN}
+          if [ -n "$t" ]; then
+            echo "::add-mask::$t"
+            if echo "$t" | grep -Eq '^[A-Za-z0-9_=+/.-]+$'; then echo "CF_TUNNEL_TOKEN=$t" >> "$GITHUB_ENV"; echo "Cloudflare Tunnel: on"
+            else echo "CF_TUNNEL_TOKEN=" >> "$GITHUB_ENV"; echo "::warning::Cloudflare tunnel token has spaces or odd characters (paste only the eyJ... part) - tunnel skipped"; fi
+          else echo "Cloudflare Tunnel: not set up (CF_TUNNEL_TOKEN secret) - skipped"; fi
+          [ -z "$CF_API_TOKEN" ] || echo "::add-mask::$CF_API_TOKEN"
           echo "MP_PASS=$MP_PASS" >> "$GITHUB_ENV"; echo "WEB_PASS=$WEB_PASS" >> "$GITHUB_ENV"
       - name: Point the DuckDNS name at the VPS
         run: |
@@ -89,6 +111,25 @@ jobs:
             sleep 10
           done
           [ "$got" = "$IP" ] || echo "::warning::$DOMAIN still answers '$got' (DNS cache) - the install continues"
+      - name: Point the Cloudflare DNS name at the VPS (optional)
+        run: |
+          if [ -z "$CF_API_TOKEN" ] || [ -z "$CF_ZONE_ID" ] || [ -z "$CF_DOMAIN" ]; then
+            echo "Cloudflare DNS not set up (CF_API_TOKEN, CF_ZONE_ID secrets + CF_DOMAIN variable) - skipped"; exit 0
+          fi
+          # A record, DNS only (proxied=false, grey cloud): an orange-cloud name would break the game UDP ports
+          name="$SUB.${CF_DOMAIN#.}"; api="https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/dns_records"
+          auth=(-H "Authorization: Bearer $CF_API_TOKEN" -H "Content-Type: application/json")
+          body=$(printf '{"type":"A","name":"%s","content":"%s","ttl":60,"proxied":false,"comment":"MP %s region VPS (mp-region-vps.yml)"}' "$name" "$IP" "$REGION")
+          list=$(curl -sS "${auth[@]}" "$api?type=A&name=$name") || { echo "::warning::Cloudflare API not reachable - DNS skipped"; exit 0; }
+          id=$(printf '%s' "$list" | python3 -c 'import json,sys; d=json.load(sys.stdin); r=d.get("result") or []; print(r[0]["id"] if d.get("success") and r else "")' 2>/dev/null || true)
+          if [ -n "$id" ]; then r=$(curl -sS -X PUT "${auth[@]}" "$api/$id" --data "$body" || true)
+          else r=$(curl -sS -X POST "${auth[@]}" "$api" --data "$body" || true); fi
+          if printf '%s' "$r" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("success") else 1)' 2>/dev/null; then
+            echo "$name -> $IP (Cloudflare, DNS only)"; echo "Cloudflare DNS: \`$name\` -> $IP (DNS only)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            err=$(printf '%s' "$r" | python3 -c 'import json,sys; print("; ".join(e.get("message","") for e in json.load(sys.stdin).get("errors",[])))' 2>/dev/null || echo "$r")
+            echo "::warning::Cloudflare DNS for $name failed: $err (token needs Zone -> DNS -> Edit on this zone; CF_ZONE_ID must be the zone of $CF_DOMAIN). DuckDNS still works."
+          fi
       - name: Install HiveMQ + the 24/7 server on the VPS
         if: ${{ !inputs.dns_only }}
         run: |
@@ -127,6 +168,10 @@ jobs:
           BANDWIDTH_PER_CLIENT=4194304
           ENV
           sed -i 's/^ *//' /etc/mp-hivemq/mp.env; chmod 600 /etc/mp-hivemq/mp.env
+          fi
+          # optional Cloudflare Tunnel: install.sh starts cloudflared only when this token file exists
+          if [ -n "$CF_TUNNEL_TOKEN" ]; then
+          ( umask 077; printf '%s\n' '$CF_TUNNEL_TOKEN' > /etc/mp-hivemq/cloudflared.token )
           fi
           command -v git >/dev/null || { apt-get update -y && apt-get install -y git curl; }
           rm -rf /opt/mp-kit && git clone -q --depth 1 --filter=blob:none --sparse https://github.com/$GITHUB_REPOSITORY /opt/mp-kit

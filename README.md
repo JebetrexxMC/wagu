@@ -882,7 +882,7 @@ The [HiveMQ kit](HiveMQ/README.md#debian-12-own-pc-or-vps) runs on Ubuntu 22.04 
 wget -qO- https://mpsamp-open.github.io/HiveMQ/vps-setup.sh | bash -s europe
 ```
 
-Use `asia`, `na` or `oceania` for the other regions. On a VPS, pick Debian 12 in the provider's image list instead of the ISO. Ping depends on where the machine is: each region needs its own VPS in its city - Asia = Singapore, Europe = Frankfurt, North America = Los Angeles, Oceania = Sydney. All 4 on Vultr in one command, or Misaka / OVHcloud / Hetzner by hand: [docs/REGIONS_VPS.md](docs/REGIONS_VPS.md).
+Use `asia`, `na` or `oceania` for the other regions. On a VPS, pick Debian 12 in the provider's image list instead of the ISO. Ping depends on where the machine is: each region needs its own VPS in its city - Asia = Singapore, Europe = Frankfurt, North America = Los Angeles, Oceania = Sydney. All 4 on Vultr in one command, or Misaka / OVHcloud / Hetzner by hand: [docs/REGIONS_VPS.md](docs/REGIONS_VPS.md). Optional Cloudflare (Tunnel for the website lobby on WSS 443, DNS-only names on your own domain - no UDP, no lower ping): [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
 
 ## open.mp / SA-MP crossplay (PC)
 

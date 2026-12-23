@@ -61,6 +61,9 @@ bore-pub     | web | tcp  | bore.pub:7835 | bore.pub public tunnel server (TCP t
 # my-omp       | custom | samp | play.example.com:7777 | My open.mp server
 # my-mp        | custom | mp   | my.host.example:1930  | My MP server
 # zt-home      | zerotier | mp | 10.147.17.5:1922 | MP LAN over ZeroTier (net/zerotier)
+# Cloudflare Tunnel WSS (docs/CLOUDFLARE.md): remove the '#' once the tunnel's public hostname exists.
+# Only the website lobby (MQTT over WebSocket) goes through Cloudflare - the game UDP ports never do.
+# asia-cf-wss  | region | tls  | ws-mpsamp.example.com:443 | Asia website lobby via Cloudflare (WSS) | region=Asia sni=ws-mpsamp.example.com
 
 # ---- templates (remove the leading '#' to probe your own) ----
 # infinite-streaming test stream for the MP URL radio (net/streaming/README.md, JebetrexxMC/infinite-streaming):

@@ -107,3 +107,8 @@ One subdomain per VPS (`mpsamp` on the Singapore one, `eusamp` on Frankfurt, `na
 - MP Launcher > region pin: each region shows its own ping. A region still on the same machine as
   another one is shown as "same server as Asia" and Auto never picks it (4.12).
 - Your home line can stay as a 5th, private server; it is no longer the lobby of all 4 regions.
+
+## Optional: Cloudflare
+
+Cloudflare Tunnel (website lobby on `wss://...:443`) and DNS-only names on your own domain can be added with
+a few repo secrets: [CLOUDFLARE.md](CLOUDFLARE.md). It does not carry the game UDP ports and does not lower the ping.
