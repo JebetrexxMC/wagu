@@ -11,6 +11,14 @@ MP Bot) shows what it does live over MQTT (HiveMQ, retained topic thirtyfox/mp5/
   2. the agent runs (restarts by itself), log in logs/playit.log
   3. UDP tunnel -> 127.0.0.1:7778: made by itself on the linked account if there is none yet
   4. the tunnel address goes to run/playit.addr -> omp247.json "addr" -> pc.html / join.html links
+
+5.02.99: also the phone's Ubuntu (termux/ubuntu.sh, mp-server ubuntu tunnel). Extra env, all off by default:
+  PLAYIT_TOPIC        status topic (default thirtyfox/mp5/playit)
+  PLAYIT_KEY_FILE     keep the agent key in this file (mode 600) instead of playit.enc
+  PLAYIT_CLAIM_NOW=1  show the playit.gg link at once (no request from the website console needed)
+  PLAYIT_KEEP_LOCAL=1 the tunnel keeps local port OMP_PORT (MP 1922), it is not moved to the public port
+  PLAYIT_TUNNEL_NAME  only this tunnel (made with this name), so 2 helpers can share one account
+  PLAYIT_NO_AGENT=1   do not run the agent (the other helper on this device runs it)
 """
 import json, os, re, secrets, socket, struct, subprocess, sys, time, urllib.request
 
@@ -27,7 +35,11 @@ ENC = os.path.join(HERE, "playit.enc")
 STATE = os.path.join(HERE, "playit.json")
 ADDR = os.path.join(HERE, "run", "playit.addr")
 LOG = os.path.join(HERE, "logs", "playit.log")
-TOPIC = "thirtyfox/mp5/playit"
+TOPIC = os.environ.get("PLAYIT_TOPIC", "") or "thirtyfox/mp5/playit"
+KEYFILE = os.environ.get("PLAYIT_KEY_FILE", "")
+KEEP_LOCAL = os.environ.get("PLAYIT_KEEP_LOCAL", "") == "1"
+TNAME = os.environ.get("PLAYIT_TUNNEL_NAME", "")
+NO_AGENT = os.environ.get("PLAYIT_NO_AGENT", "") == "1"
 BROKERS = [("broker.hivemq.com", 1883), ("broker.emqx.io", 1883), ("test.mosquitto.org", 1883)]
 PASS = os.environ.get("PLAYIT_KEY_PASS", "")
 os.makedirs(os.path.join(HERE, "run"), exist_ok=True)
@@ -132,6 +144,12 @@ def api(path, body, key=None):
 
 
 def load_saved():
+    if KEYFILE:
+        try:
+            k = open(KEYFILE).read().strip()
+            return k if re.fullmatch(r"[0-9a-fA-F]{32,128}", k) else ""
+        except OSError:
+            return ""
     if not (PASS and os.path.isfile(ENC)): return ""
     try:
         out = subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-a", "-A", "-pass", "env:PLAYIT_KEY_PASS",
@@ -142,6 +160,13 @@ def load_saved():
 
 
 def save_key(key):
+    if KEYFILE:
+        try:
+            fd = os.open(KEYFILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f: f.write(key)
+            return True
+        except OSError:
+            return False
     if not PASS: return False
     p = subprocess.run(["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-salt", "-a", "-A", "-pass", "env:PLAYIT_KEY_PASS",
                         "-out", ENC], input=key.encode(), capture_output=True, timeout=20)
@@ -270,7 +295,15 @@ def ensure_tunnel(key):
     # 5.02.57: SA-MP/open.mp encrypt the game packets with the server port - the client uses the port it dials,
     # so the server must listen on the tunnel's PUBLIC port (56616 etc.), not 7778: the tunnel's local port is set
     # to the public port and omp_crossplay.sh moves open.mp there (run/playit.port)
-    udp = [t for t in ts if str(t.get("port_type", "")).lower() in ("udp", "both") and not t.get("disabled_reason")]
+    udp = [t for t in ts if str(t.get("port_type", "")).lower() in ("udp", "both") and not t.get("disabled_reason")
+           and (not TNAME or t.get("name") == TNAME)]
+    if KEEP_LOCAL:   # 5.02.99: MP's own protocol (1922) is not keyed on the port: keep the local port as it is
+        for t in udp:
+            if cfg(t, "local_port") == str(PORT) and pub_port(t):
+                with open(PORTF + ".tmp", "w") as f: f.write(pub_port(t))
+                os.replace(PORTF + ".tmp", PORTF)
+                return t.get("display_address", ""), ""
+        udp = []
     udp.sort(key=lambda t: (cfg(t, "local_port") != pub_port(t), cfg(t, "local_port") != str(PORT)))
     for t in udp:
         pp = pub_port(t)
@@ -304,17 +337,17 @@ def ensure_tunnel(key):
     aid = d.get("agent_id")
     fields = [{"name": "local_ip", "value": "127.0.0.1"}, {"name": "local_port", "value": str(PORT)}]
     tries = [   # the request formats of playit 2.0.2 (v1) and the older API; the first that works is kept
-        ("/v1/tunnels/create", {"name": "MP Crossplay 24/7", "ports": {"type": "custom-udp", "details": 1},
+        ("/v1/tunnels/create", {"name": TNAME or "MP Crossplay 24/7", "ports": {"type": "custom-udp", "details": 1},
                                 "origin": {"type": "agent", "data": {"agent_id": aid, "config": {"fields": fields}}},
                                 "enabled": True, "alloc": None, "firewall_id": None}),
-        ("/v1/tunnels/create", {"name": "MP Crossplay 24/7", "ports": {"type": "custom-udp", "details": 1},
+        ("/v1/tunnels/create", {"name": TNAME or "MP Crossplay 24/7", "ports": {"type": "custom-udp", "details": 1},
                                 "origin": {"type": "agent", "data": {"agent_id": aid, "config": {"fields": fields}}}, "enabled": True}),
-        ("/v1/tunnels/create", {"name": "MP Crossplay 24/7", "ports": {"type": "custom-udp", "details": 1},
+        ("/v1/tunnels/create", {"name": TNAME or "MP Crossplay 24/7", "ports": {"type": "custom-udp", "details": 1},
                                 "origin": {"type": "agent", "data": {"agent_id": None, "config": {"fields": fields}}},
                                 "enabled": True, "alloc": None, "firewall_id": None}),
-        ("/tunnels/create", {"name": "MP Crossplay 24/7", "tunnel_type": None, "port_type": "udp", "port_count": 1,
+        ("/tunnels/create", {"name": TNAME or "MP Crossplay 24/7", "tunnel_type": None, "port_type": "udp", "port_count": 1,
                              "origin": {"type": "agent", "data": {"agent_id": aid, "local_ip": "127.0.0.1", "local_port": PORT}},
-                             "enabled": True, "alloc": None, "firewall_id": None, "proxy_protocol": None, "description": "MP Crossplay 24/7"}),
+                             "enabled": True, "alloc": None, "firewall_id": None, "proxy_protocol": None, "description": TNAME or "MP Crossplay 24/7"}),
     ]
     errs = []
     for path, body in tries:
@@ -340,13 +373,17 @@ def main():
     if secret:
         st["note"] = "agent key from " + ("PLAYIT_SECRET" if os.environ.get("PLAYIT_SECRET") else "playit.enc (saved)")
     else:
-        if not PASS:
+        if not PASS and not KEYFILE:
             st["note"] = "no AUTH_PRIVATE_KEY: the linked key is only kept for this shift"
-        secret = claim(first=False)      # 5.02.53: a link only when asked for on the console
-    if not get_bin(): return 1
+        if NO_AGENT:   # 5.02.99: the other helper links the account; wait for its key file
+            while not secret:
+                publish(state="waiting", note="waiting for the account link of the MP server tunnel"); time.sleep(15); secret = load_saved()
+        else:
+            secret = claim(first=os.environ.get("PLAYIT_CLAIM_NOW") == "1")   # 5.02.53: a link only when asked for on the console
+    if not NO_AGENT and not get_bin(): return 1
     agent, last = None, 0
     while True:
-        if agent is None or agent.poll() is not None:
+        if not NO_AGENT and (agent is None or agent.poll() is not None):
             agent = run_agent(secret, first=agent is None)
         if time.time() - last > 60:
             last = time.time()
@@ -356,7 +393,8 @@ def main():
             elif "invalidagentkey" in why.lower().replace(" ", "") or "AgentKeyNotFound" in why or "AgentNotFound" in why:
                 if os.path.exists(ENC) and not os.environ.get("PLAYIT_SECRET"):
                     os.remove(ENC)                       # the saved key was removed on playit.gg -> link again
-                agent.terminate(); agent = None
+                if agent: agent.terminate()
+                agent = None
                 publish(state="claim", addr="", note="agent key not accepted - link the account again")
                 secret = claim(first=False)
             else:

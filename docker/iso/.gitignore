@@ -1,3 +1,7 @@
+out/
 *.iso
 *.iso.part*
 *.qcow2
+install.log
+boot.log
+probe.py

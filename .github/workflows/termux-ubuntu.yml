@@ -1,0 +1,159 @@
+# MP 5.02.99: real Ubuntu 26.04, tested for real.
+#   phone: a Termux (termux/termux-docker aarch64 image) on an arm64 runner installs the Termux MP server, then
+#          `mp-server ubuntu install` (Ubuntu Base 26.04.1 arm64, checksum checked), builds mp_server inside
+#          Ubuntu, switches to it and checks the answer on UDP 1922 + the localhost round trip. Both backends.
+#   pc:    the archive.org ubuntu-26.04.1-live-server-amd64 ISO (v4.13.45 mirror parts, sha256 checked) is made
+#          hands-free (docker/iso/make_usb.sh), installed by QEMU/KVM into a qcow2 with no keyboard, booted, and
+#          the first-boot service builds mp_server; the job checks mp_server answers on the forwarded UDP 1922.
+name: Termux + PC Ubuntu 26.04 (real install test)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pc:
+        description: 'also run the PC ISO autoinstall test (~1 h)'
+        type: boolean
+        default: true
+  push:
+    paths:
+      - 'termux/**'
+      - 'docker/iso/**'
+      - 'server/playit_agent.py'
+      - 'tools/termux_admin/**'
+      - '.github/workflows/termux-ubuntu.yml'
+
+concurrency:
+  group: termux-ubuntu-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    name: phone (Termux aarch64 -> Ubuntu 26.04, ${{ matrix.backend }})
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [pd, proot]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            termux
+            server
+            src/net
+            third_party/mbedtls
+            third_party/pawn-amx
+            third_party/sqlite
+            third_party/puff
+            third_party/unrar
+            third_party/omp-raknet
+            tools/termux_admin
+          sparse-checkout-cone-mode: true
+      - name: Termux (aarch64) -> Ubuntu 26.04.1
+        run: |
+          mkdir -p out && chmod 777 out && chmod -R a+rX .
+          docker run --rm --security-opt seccomp=unconfined \
+            -e BACKEND=${{ matrix.backend }} \
+            -v "$PWD:/repo:ro" -v "$PWD/out:/out" \
+            termux/termux-docker:aarch64 bash /repo/termux/ci_test.sh
+      - name: summary
+        if: always()
+        run: cat out/summary-*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-${{ matrix.backend }}
+          path: out/
+
+  pc:
+    name: PC (archive.org ISO autoinstall in QEMU/KVM)
+    if: github.event_name == 'push' || inputs.pc
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            docker/iso
+            HiveMQ
+          sparse-checkout-cone-mode: true
+      - name: disk space + KVM + tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils xorriso ovmf >/dev/null
+          ls -l /dev/kvm
+      - uses: actions/cache@v4
+        with:
+          path: docker/iso/ubuntu-26.04.1-live-server-amd64.iso
+          key: iso-ubuntu-26.04.1-cc8a95cde20f6ced
+      - name: hands-free ISO (make_usb.sh)
+        working-directory: docker/iso
+        run: |
+          SERIAL=1 SHUTDOWN=poweroff EXTRA_ARGS="--no-online --no-announce" RAM=6144 ./make_usb.sh
+          ls -l out/
+          df -h /
+      - name: autoinstall into a qcow2 (no keyboard)
+        working-directory: docker/iso
+        run: |
+          t0=$(date +%s)
+          set +e
+          AUTO=1 NOGUI=1 INSTALL_ONLY=1 RAM=6144 CPUS=4 timeout 100m ./run_qemu.sh < /dev/null > install.log 2>&1
+          rc=$?
+          echo "install exit $rc after $(( ($(date +%s)-t0)/60 )) min"
+          tail -n 60 install.log
+          [ $rc -eq 0 ] || exit 1
+          qemu-img info disk.qcow2
+          echo "| autoinstall | $(( ($(date +%s)-t0)/60 )) min, exit $rc |" >> ../../pc-summary.md
+      - name: boot + first-boot service + UDP 1922
+        working-directory: docker/iso
+        run: |
+          (BOOT_ONLY=1 NOGUI=1 RAM=6144 CPUS=4 ./run_qemu.sh < /dev/null > boot.log 2>&1 &)
+          cat > probe.py <<'EOF'
+          import socket, struct, sys, time
+          s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(1.0)
+          ok = []; n = int(sys.argv[1])
+          for i in range(n):
+              t = time.perf_counter()
+              s.sendto(bytes([14]) + struct.pack('<I', int(time.time()) & 0xffffffff), ('127.0.0.1', 1922))
+              try:
+                  d, _ = s.recvfrom(2048)
+                  if d and d[0] == 15:
+                      ok.append((time.perf_counter() - t) * 1000)
+                      if len(d) > 9 and i == 0:
+                          print('reply:', d[9:41].split(b'\0')[0].decode('latin1', 'replace'))
+              except socket.timeout:
+                  pass
+              time.sleep(0.05)
+          if not ok: sys.exit(1)
+          print('%d/%d answers, rtt min %.2f avg %.2f max %.2f ms' % (len(ok), n, min(ok), sum(ok)/len(ok), max(ok)))
+          EOF
+          t0=$(date +%s); up=0
+          while [ $(( $(date +%s) - t0 )) -lt 3000 ]; do
+            if python3 probe.py 3 > /dev/null 2>&1; then up=1; break; fi
+            grep -a "MP-FIRSTBOOT" boot.log | tail -1
+            sleep 30
+          done
+          grep -a "MP-FIRSTBOOT\|mp-firstboot" boot.log | tail -20
+          if [ $up = 1 ]; then
+            r=$(python3 probe.py 100); echo "$r"
+            echo "| mp_server UDP 1922 (QEMU hostfwd) | up $(( ($(date +%s)-t0)/60 )) min after boot; $r |" >> ../../pc-summary.md
+          else
+            tail -n 80 boot.log; echo "| mp_server UDP 1922 | FAIL: no answer |" >> ../../pc-summary.md; exit 1
+          fi
+      - name: summary
+        if: always()
+        run: |
+          { echo "## PC: archive.org Ubuntu 26.04.1 ISO autoinstall"; echo "| check | result |"; echo "|---|---|"; cat pc-summary.md 2>/dev/null; } >> "$GITHUB_STEP_SUMMARY"
+          pkill qemu-system || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pc-logs
+          path: |
+            docker/iso/install.log
+            docker/iso/boot.log
+            docker/iso/out/seed/

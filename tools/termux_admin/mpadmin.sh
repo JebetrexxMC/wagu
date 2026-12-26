@@ -24,9 +24,11 @@
 #   mpadmin udp <host> [port]              UDP ping (net/udp-bench); the VPS side: mpadmin bot udpbench <host>
 #   mpadmin cgnat loop [on|off]            check every 30 min in the background, result -> website Termux console
 #   mpadmin bridge [on|off|status|log]     home broker + public lobby together (MpBridge mirror, net/cgnat/home-bridge.sh)
+#   mpadmin ubuntu [install|start|stop|status|shell|update|tunnel|broker|iso|ping]
+#                           MP 5.02.99: the MP server inside a real Ubuntu 26.04 on the phone (= mp-server ubuntu ...)
 #   mpadmin widget | boot | update | config
 set -u
-RAW=https://raw.githubusercontent.com/JebetrexxMC/wagu/main
+RAW="${MP_RAW:-https://raw.githubusercontent.com/JebetrexxMC/wagu/main}"
 D="$HOME/.mpadmin"; CONF="$D/conf"; mkdir -p "$D"; chmod 700 "$D"
 TERMUX=0; case "${PREFIX:-}" in *com.termux*) TERMUX=1;; esac
 P="${PREFIX:-/usr}"
@@ -234,6 +236,26 @@ boot() {
 lock() { has passwd || pkgi termux-auth; say "set a password for Termux (asked on the next Termux start when you use: login)"; passwd; }
 update() { curl -fsSL "$RAW/tools/termux_admin/mpadmin.sh" -o "$SELF.new" && chmod +x "$SELF.new" && mv "$SELF.new" "$SELF" && getfiles && say "mpadmin updated"; }
 
+# MP 5.02.99: real Ubuntu 26.04 arm64 on the phone, runs the MP server (termux/ubuntu.sh = mp-ubuntu)
+ubuntu() {
+  local U="$P/bin/mp-ubuntu"
+  if [ ! -x "$U" ]; then
+    curl -fsSL "$RAW/termux/ubuntu.sh" -o "$U.new" && chmod +x "$U.new" && mv "$U.new" "$U" || { say "cannot download mp-ubuntu"; return 1; }
+  fi
+  if [ $# -gt 0 ]; then "$U" "$@"; return; fi
+  while true; do
+    echo; echo "$(c '1;36' '== MP server in Ubuntu 26.04')  ($(cat "$HOME/mp-server/mode" 2>/dev/null || echo termux) mode)"
+    echo " 1) install Ubuntu 26.04 + build mp_server   2) start (switch to Ubuntu)   3) stop (back to Termux)"
+    echo " 4) status   5) ping 127.0.0.1:1922   6) Ubuntu shell   7) update   8) tunnel on (internet)   9) tunnel status"
+    echo " 0) tunnel off   b) broker in Ubuntu on   i) PC ISO download   q) back"
+    local k; read -r -p "> " k </dev/tty || return 0
+    case "$k" in
+      1) "$U" install;; 2) "$U" start;; 3) "$U" stop;; 4) "$U" status;; 5) "$U" ping;; 6) "$U" shell;; 7) "$U" update;;
+      8) "$U" tunnel on;; 9) "$U" tunnel status;; 0) "$U" tunnel off;; b) "$U" broker on;; i) "$U" iso;; q|Q) return 0;; *) echo "?";;
+    esac
+  done
+}
+
 menu() {
   load
   while true; do
@@ -245,13 +267,14 @@ menu() {
     echo " k) SSH key for the VPS             s) SSH into the VPS    t) Debian lab test (proot-distro)"
     echo " n) CGNAT check (home line)         G) CGNAT gateway on the VPS      d) DuckDNS region names"
     echo " N) CGNAT check loop -> website     B) home + public lobby together (bridge on)   v) bridge status"
+    echo " U) MP server in a real Ubuntu 26.04 (install / start / tunnel)"
     echo " g) MP logs -> Downloads            w) buttons  b) boot  p) Termux password  u) update  c) settings  q) exit"
     local k; read -r -p "> " k </dev/tty || return 0
     case "$k" in
       1) status;; 2) fw install;; 3) fw status;; 4) fw off;; 5) bot ping;; 6) bot botupdate;; 7) omp247;;
       8) edge once;; 9) edge on;; 0) edge off;; l) edge log;; k) sshx key;; s) sshx login;; t) lab;;
       n) cgnat;; G) gw status;; d) duck status;; N) cgnat loop on;; B) bridge on;; v) bridge status;;
-      g) mplog;; w) widget;; b) boot;; p) lock;; u) update; exec "$SELF";; c) config;; q|Q) return 0;; *) echo "?";;
+      U) ubuntu;; g) mplog;; w) widget;; b) boot;; p) lock;; u) update; exec "$SELF";; c) config;; q|Q) return 0;; *) echo "?";;
     esac
   done
 }
@@ -261,5 +284,6 @@ case "${1:-menu}" in
   fw|firewall) shift; fw "$@";; bot) shift; bot "$@";; edge) shift; edge "$@";; edge-loop) edge_loop;;
   ssh) shift; sshx "$@";; lab) lab;; log|logs) mplog;;
   cgnat) shift; cgnat "$@";; cgnat-run) cgnat_run;; bridge) shift; bridge "$@";; gw|gateway) shift; gw "$@";; duck|duckdns) shift; duck "$@";; udp) shift; udpb "$@";;
-  *) sed -n '2,30p' "$0";;
+  ubuntu) shift; ubuntu "$@";;
+  *) sed -n '2,32p' "$0";;
 esac
