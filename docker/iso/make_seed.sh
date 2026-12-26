@@ -44,7 +44,7 @@ StandardError=journal+console
 [Install]
 WantedBy=multi-user.target
 EOF
-printf 'REGION=%q\nSAMP_PORT=%q\nEXTRA_ARGS=%q\n' "$REGION" "$SAMP_PORT" "$EXTRA_ARGS" > "$CONF"
+printf 'REGION=%q\nSAMP_PORT=%q\nEXTRA_ARGS=%q\nKIT_REF=%q\n' "$REGION" "$SAMP_PORT" "$EXTRA_ARGS" "${KIT_REF:-main}" > "$CONF"
 KEYS=""; [ -n "${SSH_KEY:-}" ] && KEYS="    authorized-keys:
       - \"$SSH_KEY\""
 cat > "$OUT/seed/user-data" <<EOF

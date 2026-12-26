@@ -20,6 +20,7 @@ on:
       - 'docker/iso/**'
       - 'server/playit_agent.py'
       - 'tools/termux_admin/**'
+      - 'HiveMQ/install.sh'
       - '.github/workflows/termux-ubuntu.yml'
 
 concurrency:
@@ -93,7 +94,7 @@ jobs:
       - name: hands-free ISO (make_usb.sh)
         working-directory: docker/iso
         run: |
-          SERIAL=1 SHUTDOWN=poweroff EXTRA_ARGS="--no-online --no-announce" RAM=6144 ./make_usb.sh
+          KIT_REF=${{ github.ref_name }} SERIAL=1 SHUTDOWN=poweroff EXTRA_ARGS="--no-online --no-announce" RAM=6144 ./make_usb.sh
           ls -l out/
           df -h /
       - name: autoinstall into a qcow2 (no keyboard)

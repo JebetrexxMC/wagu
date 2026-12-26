@@ -58,14 +58,19 @@ SITE_URL="${MP_SITE_URL:-https://mpsamp-open.github.io}"   # 4.12.7: wagu is pri
 wagu_clone() {
     local d=$1; shift; rm -rf "$d"
     # server/ + src/net + third_party/mbedtls = downloads/mp-server-src.tar.gz on the website
-    if [ "$*" = "server src/net third_party/mbedtls" ] && mkdir -p "$d" \
-       && curl -fsSL --retry 3 "$SITE_URL/downloads/mp-server-src.tar.gz" | tar -xz -C "$d"; then return 0; fi
+    # 5.02.99: that tarball has only third_party/mbedtls, mp_server also needs pawn-amx, sqlite, puff, unrar,
+    # omp-raknet: use it only when everything asked for is in it (a fresh install failed in make before)
+    if [ "${1:-}" = server ] && mkdir -p "$d" \
+       && curl -fsSL --retry 3 "$SITE_URL/downloads/mp-server-src.tar.gz" | tar -xz -C "$d"; then
+        local f ok=1; for f in "$@"; do [ -d "$d/$f" ] || ok=0; done
+        [ $ok = 1 ] && return 0
+    fi
     rm -rf "$d"
     if git clone -q --depth 1 --filter=blob:none --sparse "$MOD_REPO" "$d" </dev/null 2>/dev/null \
        && git -C "$d" sparse-checkout set "$@" </dev/null 2>/dev/null; then return 0; fi
     rm -rf "$d"; git clone -q --depth 1 "$MOD_REPO" "$d" </dev/null
 }
-sum() { cat "$@" 2>/dev/null | sha256sum | cut -c1-16; }   # content hash of files (missing = empty)
+sum() { { cat "$@" 2>/dev/null || true; } | sha256sum | cut -c1-16; }   # content hash of files (missing = empty)
 CHANGED=" "   # services whose files changed in this run (only those are restarted)
 
 [ "$(id -u)" = 0 ] || die "run as root: sudo ./install.sh --region Asia"
@@ -219,7 +224,7 @@ if [ ! -x "$JAVA_HOME/bin/java" ]; then
     mkdir -p "$tmp/x"; tar -xzf "$tmp/jdk.tar.gz" -C "$tmp/x"
     rm -rf "$JAVA_HOME"; mv "$tmp/x"/* "$JAVA_HOME"; rm -rf "$tmp"
 fi
-"$JAVA_HOME/bin/java" -version 2>&1 | head -1
+"$JAVA_HOME/bin/java" -version 2>&1 | head -1 || true
 
 # ---------------------------------------------------------------- HiveMQ CE + RBAC
 # 3.37 VPS: fingerprint of everything the broker reads, BEFORE this run (restart only if it changes)
@@ -368,7 +373,7 @@ say "Java heap: -Xms$JVM_XMS -Xmx$JVM_XMX"
 SV="$BASE/server"
 if [ "${RUN_SERVER:-1}" = 1 ]; then
     say "building mp_server (the region's 24/7 default server)"
-    wagu_clone "$BASE/src" server src/net third_party/mbedtls   # 3.37 VPS: only the server source (fast)
+    wagu_clone "$BASE/src" server src/net third_party/mbedtls third_party/pawn-amx third_party/sqlite third_party/puff third_party/unrar third_party/omp-raknet   # 3.37 VPS: only the server source (fast)
     make -s -C "$BASE/src/server" -j"$CPUS" >/dev/null
     [ "$(sum "$BASE/src/server/mp_server")" != "$(sum "$SV/mp_server")" ] && SERVER_BIN_CHANGED=1
     # 3.21: replace the binary with cp + mv. A plain cp onto the running mp_server fails with "Text file

@@ -8,7 +8,7 @@
 # Run again by hand:  sudo rm /var/lib/mp-firstboot.done && sudo systemctl start mp-firstboot
 set -u
 exec > >(tee -a /var/log/mp-firstboot.log) 2>&1
-REGION=Asia; SAMP_PORT=7777; EXTRA_ARGS=""; SITE=https://mpsamp-open.github.io; KIT_REPO=https://github.com/JebetrexxMC/wagu
+REGION=Asia; SAMP_PORT=7777; EXTRA_ARGS=""; SITE=https://mpsamp-open.github.io; KIT_REPO=https://github.com/JebetrexxMC/wagu; KIT_REF=main
 [ -f /etc/mp-firstboot.conf ] && . /etc/mp-firstboot.conf
 say() { echo "[mp-firstboot] $(date '+%F %T') $*"; }
 export DEBIAN_FRONTEND=noninteractive
@@ -17,14 +17,20 @@ say "waiting for the internet"
 for i in $(seq 1 60); do curl -fsI --max-time 10 "$SITE/" >/dev/null 2>&1 && break; sleep 5; done
 command -v git >/dev/null && command -v curl >/dev/null || { apt-get update -qq; apt-get install -y -qq git curl ca-certificates; }
 
-say "getting the HiveMQ kit ($SITE/downloads/HiveMQ-kit.tar.gz)"
-K=/opt/mp-firstboot/kit; rm -rf "$K"; mkdir -p "$K"
-if curl -fsSL --retry 5 "$SITE/downloads/HiveMQ-kit.tar.gz" | tar -xz -C "$K" && [ -f "$K/HiveMQ/install.sh" ]; then :
-else rm -rf "$K"; git clone -q --depth 1 --filter=blob:none --sparse "$KIT_REPO" "$K" && git -C "$K" sparse-checkout set HiveMQ || exit 1; fi
+say "getting the HiveMQ kit (HiveMQ/ of $KIT_REPO $KIT_REF, else $SITE/downloads/HiveMQ-kit.tar.gz)"
+K=/opt/mp-firstboot/kit; rm -rf "$K"
+if git clone -q --depth 1 --branch "$KIT_REF" --filter=blob:none --sparse "$KIT_REPO" "$K" </dev/null && git -C "$K" sparse-checkout set HiveMQ </dev/null && [ -f "$K/HiveMQ/install.sh" ]; then :
+else rm -rf "$K"; mkdir -p "$K"; curl -fsSL --retry 5 "$SITE/downloads/HiveMQ-kit.tar.gz" | tar -xz -C "$K" && [ -f "$K/HiveMQ/install.sh" ] || exit 1; fi
 
 say "installing: HiveMQ broker + mp_server (built here, $(uname -m)) + the 4 MP servers, region $REGION"
 # the first boot also runs cloud-init and apt's daily update: wait until apt is free, then up to 3 tries
-apt_free() { ! pgrep -x 'apt|apt-get|dpkg|unattended-upgr|aptd' >/dev/null 2>&1 && { ! command -v fuser >/dev/null || ! fuser /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock >/dev/null 2>&1; }; }
+# (not by process name: unattended-upgrade-shutdown runs all the time) - try apt's own fcntl locks
+apt_free() { python3 -c 'import fcntl,sys
+for p in ("/var/lib/dpkg/lock-frontend","/var/lib/dpkg/lock","/var/lib/apt/lists/lock","/var/cache/apt/archives/lock"):
+    try: f=open(p,"a")
+    except OSError: continue
+    try: fcntl.lockf(f,fcntl.LOCK_EX|fcntl.LOCK_NB); fcntl.lockf(f,fcntl.LOCK_UN)
+    except OSError: sys.exit(1)' 2>/dev/null; }
 ok=0
 for try in 1 2 3; do
     for i in $(seq 1 120); do apt_free && break; [ $i = 1 ] && say "waiting for apt (another apt-get runs)"; sleep 5; done
