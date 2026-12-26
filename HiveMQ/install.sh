@@ -23,6 +23,7 @@
 #     MP_LOCAL_SRC=<wagu checkout> builds mp_server from a local copy (GitHub workflows push their own).
 #     Without systemd (a plain container) the services are started by install.sh itself (MP_NO_SYSTEMD=1).
 set -euo pipefail
+trap 'rc=$?; printf "\033[1;31m[mp]\033[0m install.sh stopped at line %s: %s (exit %s)\n" "$LINENO" "$BASH_COMMAND" "$rc" >&2' ERR   # 5.02.99
 
 # 3.25: HiveMQ CE comes from our own fork first (JebetrexxMC/hivemq-community-edition, Apache 2.0,
 # built by its "MP build" workflow into the release mp-<version>); the official release is the fallback.
@@ -81,7 +82,7 @@ wagu_clone() {
     rm -rf "$d"; git clone -q --depth 1 "$MOD_REPO" "$d" </dev/null \
         || die "could not get the mp_server source (wagu is private): run with MP_LOCAL_SRC=<a wagu checkout with $SERVER_SRC_DIRS>"
 }
-sum() { cat "$@" 2>/dev/null | sha256sum | cut -c1-16; }   # content hash of files (missing = empty)
+sum() { { cat "$@" 2>/dev/null || true; } | sha256sum | cut -c1-16; }   # content hash of files (missing = empty; 5.02.99: no pipefail exit on a fresh install)
 CHANGED=" "   # services whose files changed in this run (only those are restarted)
 
 [ "$(id -u)" = 0 ] || die "run as root: sudo ./install.sh --region Asia"
@@ -291,7 +292,7 @@ if [ ! -x "$JAVA_HOME/bin/java" ]; then
     mkdir -p "$tmp/x"; tar -xzf "$tmp/jdk.tar.gz" -C "$tmp/x"
     rm -rf "$JAVA_HOME"; mv "$tmp/x"/* "$JAVA_HOME"; rm -rf "$tmp"
 fi
-"$JAVA_HOME/bin/java" -version 2>&1 | head -1
+{ "$JAVA_HOME/bin/java" -version 2>&1 || true; } | head -1 || true   # 5.02.99: java gets SIGPIPE from head under pipefail
 
 # ---------------------------------------------------------------- HiveMQ CE + RBAC
 # 3.37 VPS: fingerprint of everything the broker reads, BEFORE this run (restart only if it changes)
