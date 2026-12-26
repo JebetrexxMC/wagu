@@ -904,6 +904,7 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 - A `/gen` waiting on a phone also gets the new name, so the sign up screen shows the current Discord username.
 - Turn on **Server Members Intent** in the Discord Developer Portal (Bot > Privileged Gateway Intents) for the instant update. If it is off, the bot starts without it and logs it (no crash loop).
 - Test: `python3 test/discord_rename_test.py`.
+- Release: `bin/libMP*.so` are the 5.02.98 build, published as [v5.02.98](https://github.com/ThirtyFoxMCx00E1/wagu/releases/tag/v5.02.98) with `MP-5.02.98-client.zip`, `-full.zip`, `-Package.zip`, the HiveMQ kit and the APKs. The new HassleHUD frames and neon/intl pictures make `MP.zip` and the client zip about 160 MB, over GitHub's 100 MB file limit, so they are release downloads only (not in the repo). `tools/make_release.py` now warns instead of stopping. Termux servers: run `mp-server update`.
 
 ### MP 5.02.97 + login bot 5.02.97: re-made accounts stay online, deleted names protected, no icon boxes in the server list, NA extra support
 

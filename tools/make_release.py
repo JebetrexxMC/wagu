@@ -100,7 +100,9 @@ open("release/INSTALL.txt", "w", encoding="utf-8").write(INST)
 # 5.01.03: without ViceLoader.apk there (GitHub refuses files over 100 MB in the repo); the release zip has it
 full_zip("assets/MP/MP.zip", with_vl=False, apks=False)   # 5.02.01: no APKs (release assets)
 for _p in ("assets/MP/MP.zip", "release/MP-%s-client.zip" % V):
-    if os.path.getsize(_p) > REPO_LIMIT: sys.exit("%s is %d bytes, over the %d limit for files in the repo: add more to ASKIP" % (_p, os.path.getsize(_p), REPO_LIMIT))
+    # 5.02.98: a warning, not an exit - the HassleHUD frames + neon/intl pictures pushed MP.zip to 160 MB; the
+    # oversized zip stays a release asset only (don't commit it), the release itself still gets built
+    if os.path.getsize(_p) > REPO_LIMIT: print("WARNING: %s is %d bytes, over the %d limit for files in the repo: release asset only, don't commit it" % (_p, os.path.getsize(_p), REPO_LIMIT))
 print("release/MP-%s-Package.zip" % V, os.path.getsize("release/MP-%s-Package.zip" % V))
 for n in ("client", "full"): print("release/MP-%s-%s.zip" % (V, n), os.path.getsize("release/MP-%s-%s.zip" % (V, n)))
 print("release/HiveMQ-kit-%s.zip" % V, os.path.getsize("release/HiveMQ-kit-%s.zip" % V))
