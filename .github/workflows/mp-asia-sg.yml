@@ -44,7 +44,7 @@ on:
         default: "50"
   push:   # only the no-secret self-test below (never creates a VM)
     branches: [sg-cloud]
-    paths: [".github/workflows/mp-asia-sg.yml", "HiveMQ/providers/deploy-sg.sh"]
+    paths: [".github/workflows/mp-asia-sg.yml", "HiveMQ/providers/deploy-sg.sh", "HiveMQ/install.sh", "HiveMQ/tools/**"]
 concurrency:
   group: mp-asia-sg
   cancel-in-progress: false
