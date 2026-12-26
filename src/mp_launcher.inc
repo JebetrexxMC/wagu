@@ -350,6 +350,7 @@ struct LRow
     int  kind;            // 0 default, 1 live (internet / Wi-Fi), 2 saved (favourite), 3 Brief Case War (3.04), 4 MW3 (3.23), 5 Mega Vil Futuristic (3.25), 6 Project Day Z (3.58)
     char name[40];
     int  players, maxp, ping, region, icon;
+    int  pingKind;        // 5.02.99: MP_PING_* (lan.h), or 3 = this phone hosts it (loopback: shown as "host")
     bool locked, live, on, mine, internet;
     char ip[64]; int port; int saved;
     char lang[MP_LANG_LEN];   // 2.25
@@ -362,6 +363,21 @@ struct LRow
     char desc[MP_DESC_LEN];
     const char* bg;           // featured: bg_*.jpg in bg_server.jar
 };
+// 5.02.99: the ping column text of a row
+static void LPingText(const LRow& r, char* b, size_t n)
+{
+    if(r.pingKind == 3 && !r.on) snprintf(b, n, "host");
+    else if(r.on || r.pingKind == MP_PING_MEASURED) { if(r.ping >= 0) snprintf(b, n, "%d", r.ping); else snprintf(b, n, "-"); }
+    else if(r.pingKind == MP_PING_RELAY_EST && r.ping >= 0) snprintf(b, n, "~%d", r.ping);
+    else snprintf(b, n, "relay");
+}
+// 5.02.99: the same for the neon browser ("38 MS", "~120 MS", "RELAY", "HOST", "-")
+static void LPingTextMs(const LRow& r, char* b, size_t n)
+{
+    char t[24]; LPingText(r, t, sizeof(t));
+    if(t[0] == '~' || (t[0] >= '0' && t[0] <= '9')) snprintf(b, n, "%s MS", t);
+    else { size_t i = 0; for(; t[i] && i + 1 < n; ++i) b[i] = (char)toupper((unsigned char)t[i]); b[i] = 0; }
+}
 
 // ---- 4.03: favourites (any row, featured too) - favorites.txt "name|port" ---------------------
 static std::set<std::string> s_Favs; static bool s_bFavsRead = false;
@@ -730,8 +746,8 @@ static void LBuildRows(int tab, const std::vector<LanServer>& nearby, std::vecto
         for(int i = 0; i < (int)nearby.size(); ++i)   // 2.29: the 24/7 copy first
             if(IsDefaultServer(nearby[i].name, nearby[i].port) && nearby[i].dedicated && found < 0) found = i;   // 3.53: only the 24/7 Broker copy counts
         if(r.on && IsConnected())  { r.players = OnlineCount(); r.maxp = OnlineMax(); r.ping = MP::DisplayPing(); r.live = true; }
-        else if(IsHostingDefault()) { r.players = s_Server.GetPlayerCount(); r.maxp = s_Server.GetMaxPlayers(); r.ping = 0; r.live = true; r.mine = true; }
-        else if(found >= 0)        { r.players = nearby[found].players; r.maxp = nearby[found].maxPlayers; r.ping = nearby[found].ping; r.live = true; r.internet = nearby[found].token != 0; }
+        else if(IsHostingDefault()) { r.players = s_Server.GetPlayerCount(); r.maxp = s_Server.GetMaxPlayers(); r.ping = 0; r.pingKind = 3; r.live = true; r.mine = true; }
+        else if(found >= 0)        { r.players = nearby[found].players; r.maxp = nearby[found].maxPlayers; r.ping = nearby[found].ping; r.pingKind = nearby[found].pingKind; r.live = true; r.internet = nearby[found].token != 0; }
         else                       { r.players = 0; r.maxp = MP_STD_MAX_PLAYERS; r.live = true; }   // 2.29: always there, 0/100 - Join starts it
         LFillDetails(r, found >= 0 ? &nearby[found] : nullptr);
         MP_CopyStr(r.lang, "All", sizeof(r.lang));   // 3.53: the 4 featured servers are always "All" (nobody can change it)
@@ -747,8 +763,8 @@ static void LBuildRows(int tab, const std::vector<LanServer>& nearby, std::vecto
                 if(nearby[i].port == MP_BCW_PORT && MP_IsBcwServerName(nearby[i].name) && nearby[i].dedicated && bf < 0) bf = i;   // 3.53: 24/7 copy only
             bool hosting = s_Server.IsRunning() && s_Server.IsBcwServer();
             if(w.on && IsConnected())  { w.players = OnlineCount(); w.maxp = OnlineMax(); w.ping = MP::DisplayPing(); }
-            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_BCW_MAX_PLAYERS; w.ping = 0; w.mine = true; }
-            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.internet = nearby[bf].token != 0; }
+            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_BCW_MAX_PLAYERS; w.ping = 0; w.pingKind = 3; w.mine = true; }
+            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.pingKind = nearby[bf].pingKind; w.internet = nearby[bf].token != 0; }
             else                       { w.players = 0; w.maxp = MP_BCW_MAX_PLAYERS; w.ping = -1; }
             MP_CopyStr(w.lang, "All", sizeof(w.lang));
             LFillDetails(w, bf >= 0 ? &nearby[bf] : nullptr);
@@ -764,8 +780,8 @@ static void LBuildRows(int tab, const std::vector<LanServer>& nearby, std::vecto
                 if(MP_IsMw3ServerName(nearby[i].name) && nearby[i].dedicated && bf < 0) bf = i;   // 3.53: 24/7 copy only
             bool hosting = s_Server.IsRunning() && s_Server.IsMw3Server();   // 3.23.1: a phone keeps it up when the VPS is down
             if(w.on && IsConnected())  { w.players = OnlineCount(); w.maxp = OnlineMax(); w.ping = MP::DisplayPing(); }
-            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_MW3_MAX_PLAYERS; w.ping = 0; w.mine = true; }
-            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.internet = nearby[bf].token != 0; }
+            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_MW3_MAX_PLAYERS; w.ping = 0; w.pingKind = 3; w.mine = true; }
+            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.pingKind = nearby[bf].pingKind; w.internet = nearby[bf].token != 0; }
             else                       { w.players = 0; w.maxp = MP_MW3_MAX_PLAYERS; w.ping = -1; }
             MP_CopyStr(w.lang, "All", sizeof(w.lang));
             LFillDetails(w, bf >= 0 ? &nearby[bf] : nullptr);
@@ -781,8 +797,8 @@ static void LBuildRows(int tab, const std::vector<LanServer>& nearby, std::vecto
                 if(MP_IsRpServerName(nearby[i].name) && nearby[i].dedicated && bf < 0) bf = i;   // 3.53: 24/7 copy only
             bool hosting = s_Server.IsRunning() && s_Server.IsRpServer();
             if(w.on && IsConnected())  { w.players = OnlineCount(); w.maxp = OnlineMax(); w.ping = MP::DisplayPing(); }
-            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_RP_MAX_PLAYERS; w.ping = 0; w.mine = true; }
-            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.internet = nearby[bf].token != 0; }
+            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_RP_MAX_PLAYERS; w.ping = 0; w.pingKind = 3; w.mine = true; }
+            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.pingKind = nearby[bf].pingKind; w.internet = nearby[bf].token != 0; }
             else                       { w.players = 0; w.maxp = MP_RP_MAX_PLAYERS; w.ping = -1; }
             MP_CopyStr(w.lang, "All", sizeof(w.lang));
             LFillDetails(w, bf >= 0 ? &nearby[bf] : nullptr);
@@ -798,8 +814,8 @@ static void LBuildRows(int tab, const std::vector<LanServer>& nearby, std::vecto
                 if(MP_IsDzServerName(nearby[i].name) && nearby[i].dedicated && bf < 0) bf = i;
             bool hosting = s_Server.IsRunning() && s_Server.IsDayzServer();
             if(w.on && IsConnected())  { w.players = OnlineCount(); w.maxp = OnlineMax(); w.ping = MP::DisplayPing(); }
-            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_DZ_MAX_PLAYERS; w.ping = 0; w.mine = true; }
-            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.internet = nearby[bf].token != 0; }
+            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_DZ_MAX_PLAYERS; w.ping = 0; w.pingKind = 3; w.mine = true; }
+            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.pingKind = nearby[bf].pingKind; w.internet = nearby[bf].token != 0; }
             else                       { w.players = 0; w.maxp = MP_DZ_MAX_PLAYERS; w.ping = -1; }
             MP_CopyStr(w.lang, "All", sizeof(w.lang));
             LFillDetails(w, bf >= 0 ? &nearby[bf] : nullptr);
@@ -815,8 +831,8 @@ static void LBuildRows(int tab, const std::vector<LanServer>& nearby, std::vecto
                 if(MP_IsLgServerName(nearby[i].name) && nearby[i].dedicated && bf < 0) bf = i;
             bool hosting = s_Server.IsRunning() && s_Server.IsLgServer();
             if(w.on && IsConnected())  { w.players = OnlineCount(); w.maxp = OnlineMax(); w.ping = MP::DisplayPing(); }
-            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_LG_MAX_PLAYERS; w.ping = 0; w.mine = true; }
-            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.internet = nearby[bf].token != 0; }
+            else if(hosting)           { w.players = s_Server.GetPlayerCount(); w.maxp = MP_LG_MAX_PLAYERS; w.ping = 0; w.pingKind = 3; w.mine = true; }
+            else if(bf >= 0)           { w.players = nearby[bf].players; w.maxp = nearby[bf].maxPlayers; w.ping = nearby[bf].ping; w.pingKind = nearby[bf].pingKind; w.internet = nearby[bf].token != 0; }
             else                       { w.players = 0; w.maxp = MP_LG_MAX_PLAYERS; w.ping = -1; }
             MP_CopyStr(w.lang, "All", sizeof(w.lang));
             LFillDetails(w, bf >= 0 ? &nearby[bf] : nullptr);
@@ -836,7 +852,7 @@ static void LBuildRows(int tab, const std::vector<LanServer>& nearby, std::vecto
             if(tab == LT_INTERNET && !settings.lobbyAuto && sv.token != 0 && sv.region != settings.region) continue;   // 3.25: region switch (Wi-Fi servers always show)
             LRow q; memset(&q, 0, sizeof(q));
             q.kind = 1; MP_CopyStr(q.name, sv.name, sizeof(q.name)); MP_CopyStr(q.ip, sv.ip, sizeof(q.ip)); q.port = sv.port;
-            q.players = sv.players; q.maxp = sv.maxPlayers; q.ping = sv.ping; q.region = sv.region; q.icon = sv.icon;
+            q.players = sv.players; q.maxp = sv.maxPlayers; q.ping = sv.ping; q.pingKind = sv.pingKind; q.region = sv.region; q.icon = sv.icon;
             q.locked = sv.locked != 0; q.live = true; q.internet = sv.token != 0; q.saved = -1;
             q.on = IsConnectedTo(sv.ip, sv.port);
             MP_CopyStr(q.lang, sv.lang, sizeof(q.lang));
@@ -864,9 +880,9 @@ static void LBuildRows(int tab, const std::vector<LanServer>& nearby, std::vecto
             q.locked = e->password[0] || e->locked;
             q.players = q.maxp = q.ping = -1;
             if(q.on && IsConnected()) { q.players = OnlineCount(); q.maxp = OnlineMax(); q.ping = MP::DisplayPing(); q.live = true; }
-            else if(q.mine)           { q.players = s_Server.GetPlayerCount(); q.maxp = s_Server.GetMaxPlayers(); q.ping = 0; q.live = true; }
+            else if(q.mine)           { q.players = s_Server.GetPlayerCount(); q.maxp = s_Server.GetMaxPlayers(); q.ping = 0; q.pingKind = 3; q.live = true; }
             else if(e->online)        { q.players = e->players; q.maxp = e->maxPlayers; q.ping = e->ping; q.live = true; }
-            else if(lan)              { q.players = lan->players; q.maxp = lan->maxPlayers; q.ping = lan->ping; q.live = true; q.internet = lan->token != 0; }
+            else if(lan)              { q.players = lan->players; q.maxp = lan->maxPlayers; q.ping = lan->ping; q.pingKind = lan->pingKind; q.live = true; q.internet = lan->token != 0; }
             q.icon = q.mine ? settings.serverIcon : (e->online ? e->icon : (lan ? lan->icon : 0));
             const char* lg = e->online && e->liveLang[0] ? e->liveLang : (lan && lan->lang[0] ? lan->lang : e->lang);   // live, else saved
             MP_CopyStr(q.lang, lg, sizeof(q.lang));
@@ -1244,7 +1260,7 @@ static void LRegionPicker(const std::vector<LanServer>& nearby)
             }
             else
             {
-                snprintf(l1, sizeof(l1), "%s", Online::RegionLabel(i));   // 4.12: "Asia - Singapore"
+                snprintf(l1, sizeof(l1), "%s", Online::RegionLabel(i));   // 4.12: "Asia - mpsamp broker" (5.02.99: no claimed city)
                 int ms = Online::RegionPingMs(i), same = Online::RegionSameAs(i);
                 if(same >= 0) snprintf(l2, sizeof(l2), "same server as %s  |  %d", g_MPRegionNames[same], cnt[i]);   // 4.12: no VPS of its own yet
                 else if(ms >= 0) snprintf(l2, sizeof(l2), "%d ms  |  %d servers", ms, cnt[i]);
@@ -1537,7 +1553,7 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
         if(now - last >= 1000)
         {
             last = now;
-            for(auto& r : rows) { if(r.ping < 0) continue; LRowKey(r, key, sizeof(key)); auto& v = s_PingHist[key]; v.push_back(r.ping); if(v.size() > 40) v.erase(v.begin()); }
+            for(auto& r : rows) { if(r.ping < 0 || (!r.on && r.pingKind != MP_PING_MEASURED)) continue; /* 5.02.99: measured pings only */ LRowKey(r, key, sizeof(key)); auto& v = s_PingHist[key]; v.push_back(r.ping); if(v.size() > 40) v.erase(v.begin()); }
             if(s_PingHist.size() > 6000) s_PingHist.clear();   // 4.13.47: 500 servers
         }
     }
@@ -1627,8 +1643,10 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
             dl->PushClipRect(ImVec2(a.x + cMap, a.y), ImVec2(a.x + cPing - UI::S(8), a.y + rowH), true);
             dl->AddText(ImVec2(a.x + cMap, ty), IM_COL32(200, 204, 210, 255), map);
             dl->PopClipRect();
-            if(r.ping >= 0) snprintf(b, sizeof(b), "%d", r.ping); else snprintf(b, sizeof(b), "-");
-            ImU32 pc = r.ping < 0 ? IM_COL32(150, 150, 150, 255) : r.ping < 80 ? IM_COL32(110, 200, 90, 255) : r.ping < 150 ? IM_COL32(230, 200, 90, 255) : IM_COL32(222, 74, 60, 255);
+            // 5.02.99: only a measured round trip is a plain number; relay estimates read "~N", relayed servers
+            // without a measurement "relay", this phone's own server "host" (was a plain 0)
+            LPingText(r, b, sizeof(b));
+            ImU32 pc = (r.ping < 0 || r.pingKind == 3) ? IM_COL32(150, 150, 150, 255) : r.ping < 80 ? IM_COL32(110, 200, 90, 255) : r.ping < 150 ? IM_COL32(230, 200, 90, 255) : IM_COL32(222, 74, 60, 255);
             dl->AddText(ImVec2(a.x + cPing, ty), pc, b);
             float fh = rowH * 0.40f, fw = fh * 4.0f / 3.0f;
             ImVec2 fa(a.x + cLoc, a.y + (rowH - fh) * 0.5f);
@@ -1742,7 +1760,8 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
             // 5: Server location + ping stability graph
             {
                 const char* cn = LCountryName(r.cc);
-                char loc[96]; snprintf(loc, sizeof(loc), "Server location: %s", cn ? cn : Online::RegionLabel(r.region));
+                char loc[96];   // 5.02.99: the country is what the host typed in, not a measured location - said so
+                if(cn) snprintf(loc, sizeof(loc), "Country (set by the host): %s", cn); else snprintf(loc, sizeof(loc), "Lobby: %s", Online::RegionLabel(r.region));
                 float fh = lh, fw = fh * 4.0f / 3.0f;
                 LDrawFlag(dl, LCountryIndex(r.cc), ImVec2(c5, y0), ImVec2(c5 + fw, y0 + fh));
                 dl->PushClipRect(ImVec2(c5, d.y), ImVec2(e.x - UI::S(6), e.y), true);
@@ -1763,7 +1782,11 @@ static void LTable(std::vector<LRow>& rows, float w, float h)
                     dl->AddRectFilled(ImVec2(x + 1, gb.y - hh), ImVec2(x + bw - 1, gb.y - 1), bc);
                 }
                 char st[64];
-                if(n) snprintf(st, sizeof(st), "avg %d ms   jitter %d ms", sum / n, mxp - mn); else snprintf(st, sizeof(st), "no ping yet");
+                if(n) snprintf(st, sizeof(st), "avg %d ms   jitter %d ms", sum / n, mxp - mn);
+                else if(r.pingKind == 3) snprintf(st, sizeof(st), "hosted on this phone");   // 5.02.99
+                else if(r.pingKind == MP_PING_RELAY_EST) snprintf(st, sizeof(st), "relay: ~%d ms = 2 broker legs, join to measure", r.ping);
+                else if(r.pingKind == MP_PING_RELAY) snprintf(st, sizeof(st), "relay: not measured yet, join to measure");
+                else snprintf(st, sizeof(st), "no ping yet");
                 dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * 0.78f, ImVec2(c5, e.y - pad - lh), hc, st);
                 dl->PopClipRect();
             }
@@ -1953,7 +1976,8 @@ static void LPageServerMgmt()
     }
     else if(IsHosting()) ImGui::TextWrapped("Hosted by: you (this phone is the host owner)");
     else ImGui::TextWrapped("Hosted by: the host owner's phone / VPS");
-    ImGui::Text("Players: %d/%d     Ping: %d ms     Loss: %d%%     Jitter: %d ms%s", MP::OnlineCount(), MP::OnlineMax(), MP::DisplayPing(), client.GetLossPct(), MP::DisplayJitter(), client.IsWeakLink() ? "     (weak link: syncs sent twice)" : "");   // 4.05.8
+    { char pn[40]; MP::PingNote(pn, sizeof(pn));   // 5.02.99: + what the ping measured (host / direct / relay)
+    ImGui::Text("Players: %d/%d     Ping: %d ms%s     Loss: %d%%     Jitter: %d ms%s", MP::OnlineCount(), MP::OnlineMax(), MP::DisplayPing(), pn, client.GetLossPct(), MP::DisplayJitter(), client.IsWeakLink() ? "     (weak link: syncs sent twice)" : ""); }   // 4.05.8
     if(featured) ImGui::Text("Language: All  (fixed - nobody can change it on the featured servers)");
     else ImGui::Text("Language: %s", settings.serverLang[0] ? settings.serverLang : "All");
     if(canEdit) ImGui::TextColored(ImVec4(0.3f, 0.85f, 0.4f, 1), "You can change these settings (%s).", MP::IsLocalAdmin() ? "[ADMIN]" : MP::IsLocalMod() ? "[MOD]" : "host owner");

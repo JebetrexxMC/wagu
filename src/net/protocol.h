@@ -14,10 +14,10 @@
 // phones refuse servers older than that too (they would let old phones in).
 // 3.10: build 31000. MP_MIN_BUILD stays 30406 and the lobby stays thirtyfox/mp5/: 3.04.6 (no cheats)
 // and 3.10 phones play together on the same servers; only 3.04.5 and older (mp4) stay shut out.
-#define MP_BUILD 50298
+#define MP_BUILD 50299
 #define MP_MIN_BUILD       30406
 #define MP_AUTH_MIN_BUILD  32106   // 3.21.6: servers with the login system refuse older phones (they could not log in)
-#define MP_VERSION_STR     "5.02.98"
+#define MP_VERSION_STR     "5.02.99"
 #define MP_G3_LAN_NAME     "MP LAN Server - GTA III"   // 5.02.87: the GTA III 24/7 server (port 7779, Broker bot 1/100)
 #define MP_VOICE_BUILD     31100   // 3.11: phones from this build on get voice packets
 #define MP_DOWNLOAD_URL    "mpsamp-open.github.io"   // 4.05.4: new website (mpsamp-open org); jebetrexxmc.github.io/wagu still works as a backup
@@ -160,7 +160,8 @@ enum ePacket : uint8_t
 enum eRegion : uint8_t { REGION_ASIA = 0, REGION_EUROPE, REGION_NA, REGION_OCEANIA, REGION_COUNT };
 static const char* const g_MPRegionNames[REGION_COUNT] = { "Asia", "Europe", "NA", "Oceania" };
 // 4.12: where each region's 24/7 VPS stands (regions.txt "label =" can change it)
-static const char* const g_MPRegionLong[REGION_COUNT] = { "Asia - Singapore", "Europe - Frankfurt", "North America - Los Angeles", "Oceania - Sydney" };
+// 5.02.99: the broker, not a claimed city (no region has its own machine in that city yet); the UI shows the measured ping
+static const char* const g_MPRegionLong[REGION_COUNT] = { "Asia - mpsamp broker", "Europe - eusamp broker", "North America - nasamp broker", "Oceania - ocsamp broker" };
 
 enum eRejectReason : uint8_t { REJECT_FULL = 1, REJECT_VERSION = 2, REJECT_SHUTDOWN = 3, REJECT_PASSWORD = 4, REJECT_BANNED = 5, REJECT_KICKED = 6, REJECT_NAME_RESERVED = 7, REJECT_OUTDATED = 8, REJECT_OLD_SERVER = 9, REJECT_WRONG_GAME = 10 };   // 10: 4.13.35 SA phone on a VC server or the other way round   // 8/9: 3.04.6 your MP is too old / the server is too old   // 7: 2.37 the name SENJI is reserved   // 5/6: 2.25 // 3: host closed the server, players take over
 enum eLeaveReason  : uint8_t { LEAVE_TIMEOUT = 0, LEAVE_QUIT = 1, LEAVE_KICK = 2 };

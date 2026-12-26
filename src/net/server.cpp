@@ -728,8 +728,16 @@ void MPServer::Loop()
             {
                 std::lock_guard<std::mutex> lk(m_Mutex);
                 OutBatch ob((int)m_Sock);
+                // 5.02.99: real ping. A ping that came in behind 60 syncs of a busy server waited for all of them to be
+                // handled (and a server-list query for the whole batch to be sent) - that wait is MP, not the network.
+                // Pings and queries are answered first; the rest of the batch keeps its order.
+                auto pingLike = [&](int i) { return rmsg[i].msg_len > 0 && (rbuf[i][0] == PKT_PING || rbuf[i][0] == PKT_QUERY); };
+                bool anyPing = false;
                 for(int i = 0; i < n; ++i)
-                    if(rmsg[i].msg_len > 0 && rmsg[i].msg_hdr.msg_namelen >= sizeof(sockaddr_in))
+                    if(pingLike(i) && rmsg[i].msg_hdr.msg_namelen >= sizeof(sockaddr_in)) { Handle(rfrom[i], rbuf[i], (int)rmsg[i].msg_len); anyPing = true; }
+                if(anyPing && n > 1) t_Out.Flush();   // the query answers go out now too, not after the batch
+                for(int i = 0; i < n; ++i)
+                    if(!pingLike(i) && rmsg[i].msg_len > 0 && rmsg[i].msg_hdr.msg_namelen >= sizeof(sockaddr_in))
                         Handle(rfrom[i], rbuf[i], (int)rmsg[i].msg_len);
             }
         }

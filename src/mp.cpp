@@ -196,39 +196,53 @@ bool MP::IsBotHosted()
     if(s_Server.IsRunning() && s_Server.HasBot()) return true;
     return client.GetState() == NET_CONNECTED && FeaturedName(client.GetServerName(), client.GetPort());
 }
-// 2.28: the ping shown for ME. The host's game talks to the server on its own phone (127.0.0.1),
-// so the measured round trip is honestly 0-1 ms - no network in between. That told nobody how
-// good the host's connection is. A host now shows its real network leg: the round trip to the
-// online relay (HiveMQ broker) the joiners' packets travel through, or - on Wi-Fi / LAN - the
-// players' average ping to it. Joiners keep their measured ping.
-int MP::DisplayPing()
+// 2.28 / 5.02.99: the ping shown for ME. 2.28 replaced a host's 0-1 ms (its game talks to the server on its own phone,
+// 127.0.0.1) with the round trip to the lobby broker or the players' average ping - a number nobody measured to this
+// server. 5.02.99: always the real measured round trip to the game server we are connected to. A host shows its real
+// loopback ping and, separately and labelled, its relay leg (HostRelayMs: "relay X ms").
+static bool HostOnOwnServer()
 {
-    int measured = client.GetPing();
-    if(!s_Server.IsRunning() || client.GetState() != NET_CONNECTED) return measured;
+    if(!s_Server.IsRunning() || client.GetState() != NET_CONNECTED) return false;
     const char* h = client.GetHost();
     bool loopback = h && (!strncmp(h, "127.0.0.", 8) || !strcmp(h, "localhost")) && !Online::IsRelayIp(h);
-    if(!loopback || client.GetPort() != s_Server.GetPort()) return measured;   // joined someone else's server
-    if(Online::IsConnected())
-    {
-        int rtt = Online::BrokerRttMs();
-        if(rtt > 0 && rtt < 5000) return rtt;
-    }
-    int sum = 0, n = 0;
-    for(int i = 0; i < MP_MAX_PLAYERS; ++i)
-        if(i != (int)myId && players[i].active && players[i].ping > 0 && players[i].ping < 2000) { sum += players[i].ping; ++n; }
-    if(n) return (sum + n / 2) / n;
-    return measured;
+    return loopback && client.GetPort() == s_Server.GetPort();
 }
-// 4.06: jitter for the UI. A host's game talks to its own server on 127.0.0.1 (always 0 ms, so the jitter
-// showed 0): use the jitter of its lobby relay link instead, like DisplayPing() does for the ping.
-int MP::DisplayJitter()
+int MP::DisplayPing() { return client.GetPing(); }
+// 5.02.99: a list entry's ping as text: "38 ms" (measured end to end), "~120 ms (relay)" (two broker legs), "relay"
+static void MP_ListPingText(const LanServer& s, char* b, size_t n)
 {
-    int measured = client.GetJitter();
-    if(!s_Server.IsRunning() || client.GetState() != NET_CONNECTED) return measured;
+    if(s.pingKind == MP_PING_MEASURED && s.ping >= 0) snprintf(b, n, "%d ms", s.ping);
+    else if(s.pingKind == MP_PING_RELAY_EST && s.ping >= 0) snprintf(b, n, "~%d ms (relay)", s.ping);
+    else if(s.pingKind == MP_PING_MEASURED) snprintf(b, n, "-- ms");
+    else snprintf(b, n, "relay");
+}
+int MP::DisplayJitter() { return client.GetJitter(); }
+// 5.02.99: the host's relay leg (its MQTT round trip to the lobby broker the joiners' packets go through), -1 = none
+int MP::HostRelayMs()
+{
+    if(!HostOnOwnServer() || !Online::IsConnected()) return -1;
+    int rtt = Online::BrokerRttMs();
+    return (rtt >= 0 && rtt < 5000) ? rtt : -1;
+}
+// 5.02.99: what the shown ping is a round trip to: "host" (own server on this phone), "direct" (UDP straight to the
+// server, also Cloudflare / playit addresses), "relay" (through the online lobby broker: phone -> broker -> host)
+const char* MP::PingPath()
+{
+    if(client.GetState() != NET_CONNECTED) return "";
+    if(HostOnOwnServer()) return "host";
+    if(client.IsDirect()) return "direct";
     const char* h = client.GetHost();
-    bool loopback = h && (!strncmp(h, "127.0.0.", 8) || !strcmp(h, "localhost")) && !Online::IsRelayIp(h);
-    if(!loopback || client.GetPort() != s_Server.GetPort()) return measured;
-    return Online::IsConnected() ? Online::BrokerJitterMs() : measured;
+    if(h && Online::IsRelayIp(h)) return "relay";
+    return "direct";
+}
+// 5.02.99: " (relay)" / " (host, relay 45 ms)" after a ping, so every number says what it measured
+void MP::PingNote(char* out, int n)
+{
+    const char* p = PingPath();
+    int hr = HostRelayMs();
+    if(!p[0]) out[0] = 0;
+    else if(hr >= 0) snprintf(out, n, " (host, relay %d ms)", hr);
+    else snprintf(out, n, " (%s)", p);
 }
 int  MP::HostedPlayerCount() { return s_Server.GetPlayerCount(); }
 int  MP::OnlineCount()
@@ -6909,11 +6923,12 @@ static void DefaultServerCard(const std::vector<LanServer>& nearby)
     else if(IsOnDefault() && IsConnected())
     {
         if(client.GetLossPct() > 0 || client.IsWeakLink())   // 4.05.8: link quality
-            snprintf(info, sizeof(info), "Connected  |  %d/%d  |  %d ms  |  loss %d%%  jitter %d ms%s", OnlineCount(), OnlineMax(), MP::DisplayPing(), client.GetLossPct(), MP::DisplayJitter(), client.IsWeakLink() ? "  |  weak link: x2" : "");
-        else snprintf(info, sizeof(info), "Connected  |  %d/%d  |  %d ms", OnlineCount(), OnlineMax(), MP::DisplayPing());
+        {   char pn[40]; MP::PingNote(pn, sizeof(pn));   // 5.02.99: what the ping measured
+            snprintf(info, sizeof(info), "Connected  |  %d/%d  |  %d ms%s  |  loss %d%%  jitter %d ms%s", OnlineCount(), OnlineMax(), MP::DisplayPing(), pn, client.GetLossPct(), MP::DisplayJitter(), client.IsWeakLink() ? "  |  weak link: x2" : ""); }
+        else { char pn[40]; MP::PingNote(pn, sizeof(pn)); snprintf(info, sizeof(info), "Connected  |  %d/%d  |  %d ms%s", OnlineCount(), OnlineMax(), MP::DisplayPing(), pn); }
     }
     else if(IsHostingDefault())              snprintf(info, sizeof(info), "Online  |  host: " MP_BOT_NAME " (24/7)  |  %d/%d", s_Server.GetPlayerCount(), s_Server.GetMaxPlayers());
-    else if(found >= 0)                      snprintf(info, sizeof(info), "Online at %s  |  %d/%d  |  %d ms", nearby[found].token ? "internet" : nearby[found].ip, nearby[found].players, nearby[found].maxPlayers, nearby[found].ping);
+    else if(found >= 0)                      { char pg[24]; MP_ListPingText(nearby[found], pg, sizeof(pg)); snprintf(info, sizeof(info), "Online at %s  |  %d/%d  |  %s", nearby[found].token ? "internet" : nearby[found].ip, nearby[found].players, nearby[found].maxPlayers, pg); }
     else                                     snprintf(info, sizeof(info), "Always online  |  tap Connect");
 
     const char* act = "Connect"; ImU32 ac = UI::kAccentDark;
@@ -7063,8 +7078,9 @@ static void SectionServers(void*)
             char id[16], title[80], info[128];
             snprintf(id, sizeof(id), "lan%d", i);
             snprintf(title, sizeof(title), "%s  [%s]", sv.name, sv.region >= 0 && sv.region < REGION_COUNT ? g_MPRegionNames[sv.region] : "?");
-            if(sv.token) snprintf(info, sizeof(info), "internet  |  %d/%d  |  ~%d ms", sv.players, sv.maxPlayers, sv.ping);
-            else         snprintf(info, sizeof(info), "on Wi-Fi  |  %d/%d  |  %d ms", sv.players, sv.maxPlayers, sv.ping);   // 2.16: IP hidden
+            char pg[24]; MP_ListPingText(sv, pg, sizeof(pg));   // 5.02.99: measured / ~estimate / relay
+            if(sv.token) snprintf(info, sizeof(info), "internet  |  %d/%d  |  %s", sv.players, sv.maxPlayers, pg);
+            else         snprintf(info, sizeof(info), "on Wi-Fi  |  %d/%d  |  %s", sv.players, sv.maxPlayers, pg);   // 2.16: IP hidden
             bool on = IsConnectedTo(sv.ip, sv.port);
             if(ServerRow(id, title, info, kGreenTxt, on ? "Leave" : "Join", on ? kLeaveCol : kJoinCol, true, false, nullptr,
                          IsDefaultServer(sv.name, sv.port) ? 0 : sv.icon))
@@ -7098,7 +7114,7 @@ static void SectionServers(void*)
         bool joining = IsBusy() && s_nJob == JOB_JOIN && s_nJobPort == e->port && !strcasecmp(s_szJobName, e->name);
         ImVec4 col = kGreenTxt;
         // 2.16: a custom server's IP / host is never shown (only its name)
-        if(on && IsConnected())  snprintf(info, sizeof(info), "IP hidden  |  connected  |  %d/%d  |  %d ms", OnlineCount(), OnlineMax(), MP::DisplayPing());
+        if(on && IsConnected())  { char pn[40]; MP::PingNote(pn, sizeof(pn)); snprintf(info, sizeof(info), "IP hidden  |  connected  |  %d/%d  |  %d ms%s", OnlineCount(), OnlineMax(), MP::DisplayPing(), pn); }
         else if(mine)            snprintf(info, sizeof(info), s_Server.HasBot() ? "online  |  host: " MP_BOT_NAME " (24/7)  |  %d/%d" : "IP hidden  |  online (you host it)  |  %d/%d", s_Server.GetPlayerCount(), s_Server.GetMaxPlayers());
         else if(e->online)       snprintf(info, sizeof(info), "IP hidden  |  online %d/%d  |  %d ms", e->players, e->maxPlayers, e->ping);
         else if(lan)             snprintf(info, sizeof(info), "IP hidden  |  online %s %d/%d  |  %d ms", lan->token ? "(internet)" : "on Wi-Fi", lan->players, lan->maxPlayers, lan->ping);

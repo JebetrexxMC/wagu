@@ -1,5 +1,8 @@
 #include "serverlist.h"
 #include "server.h" // MP_NowMs
+#include <sys/ioctl.h>      // 5.02.99: SIOCGSTAMP
+#include <sys/time.h>
+#include <linux/sockios.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -242,12 +245,26 @@ void ServerList::Refresh()
     for(auto& e : s_List)
     {
         if(!e.resolved && !Resolve(e)) { e.online = false; e.players = -1; e.ping = -1; e.querySent = 0; continue; } // name lookup still running / unknown name
-        PktQuery q; q.type = PKT_QUERY; q.time = (uint32_t)now;
+        PktQuery q; q.type = PKT_QUERY; q.time = (uint32_t)MP_NowMs();   // 5.02.99: the send time (a slow name lookup came before)
         sendto(s_Sock, &q, sizeof(q), 0, (sockaddr*)&e.addr, sizeof(e.addr));
         e.querySent = now;
     }
 }
 
+// 5.02.99: when the packet just read arrived (kernel time stamp), in MP_NowMs() time. Poll() runs once per game frame,
+// so an answer could wait 16-33 ms in the socket - that wait was counted as ping.
+static uint32_t MP_ArrivedMs(int sock)
+{
+    uint32_t t = (uint32_t)MP_NowMs();
+    struct timeval tv;
+    if(ioctl(sock, SIOCGSTAMP, &tv) == 0)
+    {
+        struct timeval nowTv; gettimeofday(&nowTv, nullptr);
+        int64_t lateUs = ((int64_t)nowTv.tv_sec - tv.tv_sec) * 1000000 + ((int64_t)nowTv.tv_usec - tv.tv_usec);
+        if(lateUs > 0 && lateUs < 2000000) t -= (uint32_t)((lateUs + 500) / 1000);
+    }
+    return t;
+}
 void ServerList::Poll()
 {
     uint64_t now = MP_NowMs();
@@ -266,7 +283,7 @@ void ServerList::Poll()
                 if(!e.resolved || e.addr.sin_addr.s_addr != from.sin_addr.s_addr || e.addr.sin_port != from.sin_port) continue;
                 e.online = (in->proto == MP_PROTO_VERSION);
                 e.players = in->players; e.maxPlayers = in->maxPlayers;
-                e.ping = (int)((uint32_t)now - in->time);
+                e.ping = (int)(MP_ArrivedMs(s_Sock) - in->time);   // 5.02.99: when it arrived, not when the game frame read it
                 e.locked = r >= (int)sizeof(PktInfo2) && ((const PktInfo2*)buf)->locked;   // 2.19
                 if(r >= (int)sizeof(PktInfo4)) { MP_CopyStr(e.liveLang, ((const PktInfo4*)buf)->lang, sizeof(e.liveLang)); MP_CleanLang(e.liveLang); }   // 2.25
                 if(r >= (int)sizeof(PktInfo6))   // 4.03

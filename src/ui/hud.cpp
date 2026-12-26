@@ -19,6 +19,7 @@
 #include "../mp.h"
 #include "airicons.h"   // 5.00.04
 #include "../net/server.h"
+#include "../net/online.h"   // 5.02.99: the lobby region in the status line
 #include "../../imgui/rw_glue.h"
 #include "../../imgui/arial.h"
 #include "../../imgui/fredoka.h"   // 3.55: the MP system font (GTA SA-like rounded labels)
@@ -1327,8 +1328,12 @@ static void DrawStatus(ImDrawList* dl)
     {
         case NET_CONNECTED:
             // 2.16: server name only, the IP is never shown
-            snprintf(buf, sizeof(buf), "MP: Connected to %s  |  %s  |  Players: %d/%d  |  Ping: %d ms%s",
-                     MP::client.GetServerName()[0] ? MP::client.GetServerName() : "server", g_MPRegionNames[MP::settings.region], MP::OnlineCount(), MP::OnlineMax(), MP::DisplayPing(), MP::IsBotHosted() ? "  |  Host: " MP_BOT_NAME : (MP::IsHosting() ? "  |  Hosting" : ""));
+        {   // 5.02.99: the lobby region we are really on (was the menu setting) + what the ping measured
+            char pn[40]; MP::PingNote(pn, sizeof(pn));
+            const int cr = Online::CurrentRegion();
+            snprintf(buf, sizeof(buf), "MP: Connected to %s  |  %s  |  Players: %d/%d  |  Ping: %d ms%s%s",
+                     MP::client.GetServerName()[0] ? MP::client.GetServerName() : "server", cr >= 0 ? g_MPRegionNames[cr] : (Online::IsConnected() ? "public lobby" : "no lobby"), MP::OnlineCount(), MP::OnlineMax(), MP::DisplayPing(), pn, MP::IsBotHosted() ? "  |  Host: " MP_BOT_NAME : (MP::IsHosting() ? "  |  Hosting" : ""));
+        }
             col = IM_COL32(60, 220, 90, 255); break;
         case NET_CONNECTING:
             snprintf(buf, sizeof(buf), "MP: Connecting ...");

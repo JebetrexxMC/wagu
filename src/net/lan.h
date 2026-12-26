@@ -36,7 +36,13 @@ struct LanServer
     char     mode[MP_MODE_LEN];   // 4.03: gamemode chip text ("" = Freeroam)
     char     tags[MP_TAGS_LEN];   // 4.03: comma separated tags
     char     desc[MP_DESC_LEN];   // 4.03: description
+    // 5.02.99: what "ping" is. MP_PING_MEASURED = a timed round trip to that game server itself (LAN query, saved
+    // server query, direct UDP / Cloudflare / playit probe). MP_PING_RELAY_EST = through the online relay: our own
+    // broker round trip + the one the host measured to its broker (two real legs added up, not one end-to-end trip,
+    // shown as "~N"). MP_PING_RELAY = relayed and nothing to add up: shown as "relay", never a made-up number.
+    uint8_t  pingKind;
 };
+enum { MP_PING_MEASURED = 0, MP_PING_RELAY_EST = 1, MP_PING_RELAY = 2 };
 
 namespace LAN
 {

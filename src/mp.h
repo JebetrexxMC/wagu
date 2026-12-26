@@ -320,8 +320,11 @@ namespace MP
     bool IsHosting();
     bool IsBotHosted();   // 3.23.5: a featured server (host shown as the bot "Broker")
     bool CheatsBlocked();   // 2.35: the server's host disabled cheats
-    int  DisplayJitter();   // 4.06: host: jitter of the lobby relay link (its own server is always 0)
-    int  DisplayPing();   // 2.28: my ping for the UI / scoreboard (host: real network leg, not loopback 0)
+    int  DisplayJitter();   // 5.02.99: measured jitter of the game link (was the broker's for a host)
+    int  DisplayPing();   // 5.02.99: my real measured ping to the game server (host: its loopback ping, see HostRelayMs)
+    int  HostRelayMs();   // 5.02.99: host on its own server: its lobby broker round trip (the relay leg), else -1
+    const char* PingPath();              // 5.02.99: "host" / "direct" / "relay" / "" (not connected)
+    void PingNote(char* out, int n);     // 5.02.99: " (relay)", " (host, relay 45 ms)" ... for status lines
     void SetNameColor(uint32_t rgba);  // 0 = automatic
     void ClampChatSettings();          // 2.19.6
     bool IsChatBoxOpen();              // 2.19.6: chat box (typing) shown -> all recent lines visible

@@ -319,7 +319,8 @@ static void LServers(float W, float H)
             dl->AddCircleFilled(ImVec2(a.x + UI::S(14), a.y + rowH * 0.5f), UI::S(5), IM_COL32(60, 160, 255, 255));
             dl->AddText(ImVec2(a.x + UI::S(30), ty), tc, e.name);
             snprintf(b, sizeof(b), "%d / %d", e.players, e.maxPlayers); dl->AddText(ImVec2(a.x + cPl, ty), tc, b);
-            if(e.ping >= 0) snprintf(b, sizeof(b), "%d", e.ping); else snprintf(b, sizeof(b), "-");
+            // 5.02.99: measured = number, relay estimate = "~N", relayed and not measured = "relay"
+            if(e.ping >= 0 && e.pingKind == MP_PING_RELAY_EST) snprintf(b, sizeof(b), "~%d", e.ping); else if(e.ping >= 0) snprintf(b, sizeof(b), "%d", e.ping); else snprintf(b, sizeof(b), e.pingKind == MP_PING_RELAY ? "relay" : "-");
             dl->AddText(ImVec2(a.x + cPing, ty), tc, b);
             dl->AddText(ImVec2(a.x + cMode, ty), sel ? tc : MPKit::Dim(), e.dedicated ? "24/7" : "Internet");
             ImGui::PopID();

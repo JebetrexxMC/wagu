@@ -144,7 +144,7 @@ static void BrokerDeaf(const Broker& b, uint64_t now)
 // on its own (nearest) region when it joins a server hosted in another one: the slow, jittery part
 // (phone <-> broker over mobile data) stays short, the long hop runs VPS to VPS.
 static std::atomic<bool> s_RegionBranch[REGION_COUNT];
-// 4.12: regions.txt "label = Asia - Singapore" + which regions answer from the same machine
+// 4.12: regions.txt "label = Asia - mpsamp broker" + which regions answer from the same machine
 static char s_RegionLabel[REGION_COUNT][48];
 static std::atomic<int> s_RegionSame[REGION_COUNT];
 static bool RegionUp(int r) { return r >= 0 && r < REGION_COUNT && s_RegionPing[r] >= 0; }
@@ -1556,6 +1556,11 @@ static void NetThread()
             p += b.urg; b.urg.clear();
             if(!mq.Publish(TopicDown(kv.first.c_str()), p.data(), p.size(), false, false, true)) broken = true;
         }
+        // 5.02.99: a player's own uplink (one sync every 50-66 ms) waited up to the flush window (10 ms on our brokers,
+        // 25-80 on public ones) before it went to the broker - MP's own delay, while the ping frames skipped it (so the
+        // ping did not even show it). On our own brokers (no message limit) with a free uplink it goes out at once now.
+        if(proxyTok && s_bOwnBroker && !busy && !up.empty() && !(now - lastFlush >= (uint64_t)flushMs))
+            sendBatch(up, upHeld, TopicUp(proxyTok, s_szCid), false);
         if(now - lastFlush >= (uint64_t)flushMs || up.size() > 4096)
         {
             lastFlush = now;
@@ -2498,6 +2503,13 @@ bool Online::WaitReady(int maxMs)
     return s_bConnected && since && MP_NowMs() - since >= READY_AFTER_MS;
 }
 
+// 5.02.99: the list ping of a relayed server: our broker leg + the host's broker leg (both measured) = an estimate
+// of the relayed round trip, marked as such; nothing to add up = "relay" (-1), never a guess or a 0
+static void RelayPing(int ourLeg, int hostLeg, LanServer& s)
+{
+    if(ourLeg >= 0 && ourLeg < 5000 && hostLeg > 0) { s.ping = ourLeg + hostLeg; s.pingKind = MP_PING_RELAY_EST; }
+    else { s.ping = -1; s.pingKind = MP_PING_RELAY; }
+}
 std::vector<LanServer> Online::Snapshot()
 {
     std::vector<LanServer> out;
@@ -2517,11 +2529,14 @@ std::vector<LanServer> Online::Snapshot()
             s.port = l.port; MP_CopyStr(s.name, l.name, sizeof(s.name));
             s.players = l.players; s.maxPlayers = l.maxPlayers; s.region = l.region;
             s.proto = l.proto; s.icon = l.icon; MP_CopyStr(s.lang, l.lang, sizeof(s.lang)); s.startUnix = l.startUnix; s.dedicated = l.dedicated ? 1 : 0;
-            s.ping = rtt >= 0 ? (l.hostRtt > 0 ? rtt + l.hostRtt : rtt * 2) : 0;   // 4.05.1: measured on both ends when the host sends it
+            // 4.05.1: measured on both ends when the host sends it. 5.02.99: that is two broker legs added up, so it is
+            // marked as an estimate ("~N"); without the host's leg the old "our leg x 2" (and 0 while our own leg was not
+            // measured yet) was a made-up number: now "relay" (-1) instead
+            RelayPing(rtt, l.hostRtt, s);
             s.token = it->first;
             {   // 3.11: a 24/7 server we can reach over direct UDP: show the real (measured) ping
                 auto d = s_Direct.find(it->first);
-                if(d != s_Direct.end() && d->second.ok && d->second.rtt >= 0 && now - d->second.at < 90000) s.ping = d->second.rtt;
+                if(d != s_Direct.end() && d->second.ok && d->second.rtt >= 0 && now - d->second.at < 90000) { s.ping = d->second.rtt; s.pingKind = MP_PING_MEASURED; }
             }
             out.push_back(s);
         }
@@ -2545,7 +2560,7 @@ std::vector<LanServer> Online::Snapshot()
                 s.players = l.players; s.maxPlayers = l.maxPlayers; s.region = l.region;
                 s.proto = l.proto; s.icon = l.icon; MP_CopyStr(s.lang, l.lang, sizeof(s.lang)); s.startUnix = l.startUnix; s.dedicated = l.dedicated ? 1 : 0;
                 const int prtt = (l.src >= 0 && l.src < PUB_GROUPS) ? s_nPubRttG[l.src].load() : -1;
-                s.ping = prtt >= 0 ? (l.hostRtt > 0 ? prtt + l.hostRtt : prtt * 2) : 0;
+                RelayPing(prtt, l.hostRtt, s);   // 5.02.99
                 s.token = it->first;
                 bool twin = false;   // the same 24/7 server also on our region: keep the region copy (no broker move)
                 if(s.dedicated) for(const LanServer& o : out) if(o.dedicated && o.port == s.port && !strcasecmp(o.name, s.name)) { twin = true; break; }
@@ -2753,7 +2768,9 @@ static void DirectThread()
             std::lock_guard<std::mutex> lk(s_M);
             DirectInfo& d = s_Direct[c.token];
             d.at = MP_NowMs(); d.port = c.l.port;
-            if(rtt >= 0) { d.ok = true; d.ip = ip; d.rtt = d.rtt >= 0 ? (d.rtt * 3 + rtt) / 4 : rtt; d.fails = 0; }
+            // 5.02.99: the last measured round trip (the old 3:1 average still showed the old path for a minute after
+            // the route changed: one probe every 15 s)
+            if(rtt >= 0) { d.ok = true; d.ip = ip; d.rtt = rtt; d.fails = 0; }
             else if(++d.fails >= 2) { d.ok = false; d.rtt = -1; }
         }
     }

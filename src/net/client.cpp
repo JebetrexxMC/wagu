@@ -65,7 +65,7 @@ void MPClient::Heartbeat()
 bool MPClient::Connect(const char* host, uint16_t port, const char* name, uint16_t skin, uint32_t color, uint16_t viaLocalPort)
 {
     Disconnect(false);
-    m_fPingAvg = -1.0f; m_nPing = 0;
+    m_fPingAvg = -1.0f; m_nPing = 0; m_nRttN = 0;   // 5.02.99
     m_bDirect = false; m_bDirectFellBack = false; m_bGotReply = false; m_nFallbackVia = 0; m_nAltSeen = 0;
     m_nNetGenSeen = Online::NetGeneration(); m_nNetChangedMs = 0;   // 4.05.8
     m_nLastPong = 0; m_nLastAutoRe = 0; m_nUnknownPongs = 0; m_nAutoReN = 0;   // 5.02.73
@@ -205,6 +205,15 @@ void MPClient::Send(const void* data, int len)
 }
 
 // ---- 4.05.8: link quality (ping-pong loss / jitter) + sync redundancy on weak links ----
+// 5.02.99: median of the (up to 5) last measured round trips
+int MPClient::MedianRtt() const
+{
+    int n = m_nRttN < 5 ? m_nRttN : 5;
+    if(n <= 0) return 0;
+    int v[5]; for(int i = 0; i < n; ++i) v[i] = m_RttWin[i];
+    std::sort(v, v + n);
+    return v[n / 2];
+}
 void MPClient::TrackPingSent(uint32_t t)
 {
     m_Pings[m_nPingRec % 24] = { t, false };
@@ -417,22 +426,29 @@ void MPClient::Poll(INetEvents* ev)
                     // 2.17: the pong is read once per game frame, so a busy frame (more avatars on
                     // screen = more work) used to be counted as network ping. Use the time the
                     // kernel received it instead, and smooth the value.
+                    // 5.02.99: "now" was taken once at the top of Poll(); after a few hundred syncs were handled
+                    // in this call it is already old, and "old now - kernel lateness (measured against the clock
+                    // right now)" made the ping read LOWER than the real round trip. Both sides are read fresh here.
                     uint32_t sent; memcpy(&sent, buf + 1, 4);
-                    uint32_t arrived = (uint32_t)now;
+                    uint32_t arrived = (uint32_t)MP_NowMs();
                     struct timeval tv;
                     if(ioctl(m_Sock, SIOCGSTAMP, &tv) == 0)
                     {
                         struct timeval nowTv; gettimeofday(&nowTv, nullptr);
-                        int64_t lateMs = ((int64_t)nowTv.tv_sec - tv.tv_sec) * 1000 + ((int64_t)nowTv.tv_usec - tv.tv_usec) / 1000;
-                        if(lateMs > 0 && lateMs < 2000) arrived -= (uint32_t)lateMs;
+                        int64_t lateUs = ((int64_t)nowTv.tv_sec - tv.tv_sec) * 1000000 + ((int64_t)nowTv.tv_usec - tv.tv_usec);
+                        if(lateUs > 0 && lateUs < 2000000) arrived -= (uint32_t)((lateUs + 500) / 1000);
                     }
                     int rtt = (int)(arrived - sent);
                     if(rtt < 0) rtt = 0;
                     if(rtt < 60000)
                     {
-                        if(m_fPingAvg < 0 || rtt < m_fPingAvg) m_fPingAvg = m_fPingAvg < 0 ? (float)rtt : m_fPingAvg * 0.5f + rtt * 0.5f;
-                        else m_fPingAvg = m_fPingAvg * 0.75f + rtt * 0.25f;
-                        m_nPing = (int)(m_fPingAvg + 0.5f);
+                        // 5.02.99: real ping. The old average fell fast and rose slowly (0.5 down, 0.25 up), so a
+                        // link that really went from 40 to 120 ms showed ~60 for seconds: the number looked better
+                        // than the link. Now it is the median of the last 5 measured round trips - always one real
+                        // sample (no made-up value between samples), and one slow frame still is no spike.
+                        m_RttWin[m_nRttN % 5] = rtt; ++m_nRttN;
+                        m_nPing = MedianRtt();
+                        m_fPingAvg = (float)m_nPing;
                         TrackPong(sent, rtt);   // 4.05.8
                     }
                     m_nLastPong = now;
@@ -480,7 +496,7 @@ void MPClient::Poll(INetEvents* ev)
     {
         if(now - m_nLastPing > PING_INTERVAL_MS)
         {
-            PktPing p; p.type = PKT_PING; p.time = (uint32_t)now;
+            PktPing p; p.type = PKT_PING; p.time = (uint32_t)MP_NowMs();   // 5.02.99: the send time, not the start of Poll()
             Send(&p, sizeof(p));
             m_nLastPing = now;
             TrackPingSent(p.time);   // 4.05.8

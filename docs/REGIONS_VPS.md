@@ -4,14 +4,19 @@ Up to 4.11 all four region names (`mpsamp`, `eusamp`, `nasamp`, `ocsamp.duckdns.
 same home connection in Cagayan de Oro (Converge, PH). Players in the Philippines got a good ping,
 everybody else connected across an ocean to one home line, whatever region they picked.
 
-4.12 moves each region to its own VPS in its own city:
+4.12 moves each region to its own VPS in its own city (the plan below). 5.02.99: as long as a region has no
+machine of its own in that city, the mod and the website do not name a city for it: the region is shown by its
+broker (`Asia - mpsamp broker`, ...) next to the **measured** round trip, and names that answer from one address
+read "same server as ...". Today the four names still answer from one address and the game servers run on
+GitHub Actions 24/7 runners (US), playit.gg tunnels and other free hosts. Set `label=` in `docs/regions.txt` to a
+city only once that VPS is up.
 
-| Region in the mod | City | DuckDNS name | Vultr | Misaka | OVHcloud | Hetzner |
+| Region in the mod (5.02.99) | Planned city | DuckDNS name | Vultr | Misaka | OVHcloud | Hetzner |
 |---|---|---|---|---|---|---|
-| Asia - Singapore | Singapore | mpsamp.duckdns.org | `sgp` | SIN03 | SGP1 | `sin` |
-| Europe - Frankfurt | Frankfurt | eusamp.duckdns.org | `fra` | FRA13 / FRA02 | DE1 (Frankfurt) | `nbg1` / `fsn1` (closest, no Frankfurt) |
-| North America - Los Angeles | Los Angeles | nasamp.duckdns.org | `lax` | LAX02 / LAX07 | - (Hillsboro) | - (`hil` Hillsboro) |
-| Oceania - Sydney | Sydney | ocsamp.duckdns.org | `syd` | - | SYD1 | - |
+| Asia - mpsamp broker | Singapore | mpsamp.duckdns.org | `sgp` | SIN03 | SGP1 | `sin` |
+| Europe - eusamp broker | Frankfurt | eusamp.duckdns.org | `fra` | FRA13 / FRA02 | DE1 (Frankfurt) | `nbg1` / `fsn1` (closest, no Frankfurt) |
+| North America - nasamp broker | Los Angeles | nasamp.duckdns.org | `lax` | LAX02 / LAX07 | - (Hillsboro) | - (`hil` Hillsboro) |
+| Oceania - ocsamp broker | Sydney | ocsamp.duckdns.org | `syd` | - | SYD1 | - |
 
 Providers: [Vultr](https://vultr.com) (the only one with all 4 cities), [Misaka Network](https://misaka.io),
 [OVHcloud](https://ovhcloud.com), [Hetzner](https://hetzner.com). Locations from

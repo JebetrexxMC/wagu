@@ -275,6 +275,8 @@
       return '<article class="rcard' + (i === b ? ' best' : '') + '">' +
         (i === b ? '<span class="rbest">Best for you</span>' : '') +
         '<span class="rname">' + name + '</span>' +
+        // 5.02.99: the broker this card measured (no claimed city: the ping below is a real MQTT round trip from this browser)
+        (r && r.web ? '<span class="ssub">' + esc((function () { try { return new URL(r.web).hostname; } catch (e) { return ''; } })()) + ' &middot; measured from here</span>' : '') +
         '<span class="rstate ' + cls + '"><span class="dot"></span>' + esc(state) + '</span>' +
         '<span class="ssub">' + counts[i] + ' server' + (counts[i] === 1 ? '' : 's') + ' listed</span>' + big + '</article>';
     }).join('');

@@ -440,9 +440,9 @@ static void NeonBrowser(ImDrawList* dl, ImVec2 ds)
             const ImVec2 ps = bf->CalcTextSizeA(14.5f * u, FLT_MAX, 0, pl);
             cl->AddText(bf, 14.5f * u, ImVec2(X(869) - ps.x, a.y + rh * 0.5f - ps.y * 0.5f), kNText, pl);
             cl->AddText(bf, 14.5f * u, ImVec2(X(869) - ps.x + 0.8f * u, a.y + rh * 0.5f - ps.y * 0.5f), kNText, pl);
-            char pg[24]; if(r.ping >= 0) snprintf(pg, sizeof(pg), "%d MS", r.ping); else MP_CopyStr(pg, "- MS", sizeof(pg));
+            char pg[24]; LPingTextMs(r, pg, sizeof(pg));   // 5.02.99: measured / ~estimate / RELAY / HOST
             const ImVec2 gs = bf->CalcTextSizeA(14.5f * u, FLT_MAX, 0, pg);
-            const ImU32 pc = r.ping < 0 ? kNGrey : (r.ping < 90 ? kNBlue : (r.ping < 180 ? IM_COL32(240, 200, 110, 255) : IM_COL32(240, 120, 110, 255)));
+            const ImU32 pc = (r.ping < 0 || r.pingKind == 3) ? kNGrey : (r.ping < 90 ? kNBlue : (r.ping < 180 ? IM_COL32(240, 200, 110, 255) : IM_COL32(240, 120, 110, 255)));
             cl->AddText(bf, 14.5f * u, ImVec2(X(938) - gs.x, a.y + rh * 0.5f - gs.y * 0.5f), pc, pg);
             cl->AddText(bf, 14.5f * u, ImVec2(X(938) - gs.x + 0.8f * u, a.y + rh * 0.5f - gs.y * 0.5f), pc, pg);
             if(tap && !s_bNeonListOpen && !s_bNeonFilterOpen)
@@ -499,7 +499,7 @@ static void NeonBrowser(ImDrawList* dl, ImVec2 ds)
         const float bw = (sb.x - sa.x - 2 * 8 * u) / 3.0f, by0 = pa.y + 275 * u, by1 = pa.y + 331 * u;
         char v0[32], v1[24], v2[MP_MODE_LEN + 4];
         if(r.maxp > 0) snprintf(v0, sizeof(v0), "%d / %d", r.players < 0 ? 0 : r.players, r.maxp); else MP_CopyStr(v0, "-", sizeof(v0));
-        if(r.ping >= 0) snprintf(v1, sizeof(v1), "%d MS", r.ping); else MP_CopyStr(v1, "-", sizeof(v1));
+        LPingTextMs(r, v1, sizeof(v1));   // 5.02.99
         NeonUpper(v2, sizeof(v2), r.mode[0] ? r.mode : "Freeroam");
         const char* hl[3] = { "PLAYERS", "PING", "MODE" }; const char* vl[3] = { v0, v1, v2 };
         for(int k = 0; k < 3; ++k)
@@ -1717,8 +1717,8 @@ static void NeonPBrowse(float W, float H)
         char pl[32]; if(r.maxp > 0) snprintf(pl, sizeof(pl), "%d / %d", r.players < 0 ? 0 : r.players, r.maxp); else snprintf(pl, sizeof(pl), "%d", r.players < 0 ? 0 : r.players);
         NeonPText(F_UI, pl, cPl, ry0 + 18 * u, 15 * u, r.players > 0 ? TM_TEXT() : NC(130, 134, 142));
         char pg[16]; NeonPaint::Col pc = NC(130, 134, 142);
-        if(r.ping > 0) { snprintf(pg, sizeof(pg), "%d MS", r.ping); pc = r.ping < 90 ? NC(110, 200, 120) : (r.ping < 180 ? NC(222, 200, 110) : NC(220, 100, 90)); }
-        else snprintf(pg, sizeof(pg), "--");
+        LPingTextMs(r, pg, sizeof(pg));   // 5.02.99
+        if(r.ping >= 0 && r.pingKind != 3) { pc = r.ping < 90 ? NC(110, 200, 120) : (r.ping < 180 ? NC(222, 200, 110) : NC(220, 100, 90)); }
         NeonPText(F_UI, pg, cPing, ry0 + 18 * u, 15 * u, pc, 1.0f * u);
         if(Tap(rx, ry0, cStar - 4 * u, ry1) || Tap(cStar + 34 * u, ry0, rxe, ry1))
         {
@@ -1781,7 +1781,7 @@ static void NeonPBrowse(float W, float H)
         const float bw = (pw - 16 * u) / 3.0f, by0 = sy1 + 14 * u, by1 = by0 + 54 * u;
         char v0[32], v1[24], v2[MP_MODE_LEN + 4];
         if(r.maxp > 0) snprintf(v0, sizeof(v0), "%d / %d", r.players < 0 ? 0 : r.players, r.maxp); else snprintf(v0, sizeof(v0), "%d", r.players < 0 ? 0 : r.players);
-        if(r.ping > 0) snprintf(v1, sizeof(v1), "%d MS", r.ping); else MP_CopyStr(v1, "-", sizeof(v1));
+        LPingTextMs(r, v1, sizeof(v1));   // 5.02.99
         NeonPAscii(v2, sizeof(v2), r.mode[0] ? r.mode : "Freeroam", true);
         const char* hl[3] = { "PLAYERS", "PING", "MODE" }; const char* vl[3] = { v0, v1, v2 };
         for(int k = 0; k < 3; ++k)

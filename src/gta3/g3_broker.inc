@@ -46,16 +46,16 @@ static const char kG3RegionsTxt[] = R"G3R(
 # The bridge / admin / console passwords are NOT here (they stay in mp.env on the servers).
 # A region that is down is skipped; if all are down the mod uses the free public lobby.
 #
-# 4.12: one VPS per region, each in its own city (fast UDP 1922 game servers + MQTT 1883):
-#   Asia     Singapore     Vultr sgp  | Hetzner sin  | Misaka SIN03 | OVHcloud SGP1
-#   Europe   Frankfurt     Vultr fra  | Misaka FRA13 | OVHcloud DE1 | Hetzner nbg1 / fsn1 (closest)
-#   NA       Los Angeles   Vultr lax  | Misaka LAX02 (OVHcloud / Hetzner: Hillsboro, Oregon)
-#   Oceania  Sydney        Vultr syd  | OVHcloud SYD1
-# Deploy all 4 with one command: HiveMQ/providers/deploy-vultr.sh (docs/REGIONS_VPS.md).
-# "label" = the name the mod shows. Two regions on the same IP are shown as "same server as ...".
+# 4.12 plan: one VPS per region, each in its own city (Vultr sgp / fra / lax / syd, docs/REGIONS_VPS.md,
+# HiveMQ/providers/deploy-vultr.sh). 5.02.99: that is the plan, not what runs today - the four names answer from
+# the same address, and the game servers run on GitHub Actions 24/7 runners (US), playit.gg tunnels and other free
+# hosts. So a label names the broker, never a city nobody checked: the mod shows the MEASURED round trip next to it
+# (and "same server as ..." for names on one address). Put a city back in a label only once that region really
+# has its own machine there.
+# "label" = the name the mod shows.
 
 [Asia]
-label=Asia - Singapore
+label=Asia - mpsamp broker
 host=mpsamp.duckdns.org
 port=1883
 tls=0
@@ -71,7 +71,7 @@ web_pass=GtNTBqTW6sE3y0qacB18
 console=https://mpsamp.duckdns.org:7681/
 
 [Europe]
-label=Europe - Frankfurt
+label=Europe - eusamp broker
 host=eusamp.duckdns.org
 port=1883
 tls=0
@@ -87,7 +87,7 @@ web_pass=GtNTBqTW6sE3y0qacB18
 console=https://eusamp.duckdns.org:7681/
 
 [NA]
-label=North America - Los Angeles
+label=North America - nasamp broker
 host=nasamp.duckdns.org
 port=1883
 tls=0
@@ -103,7 +103,7 @@ web_pass=GtNTBqTW6sE3y0qacB18
 console=https://nasamp.duckdns.org:7681/
 
 [Oceania]
-label=Oceania - Sydney
+label=Oceania - ocsamp broker
 host=ocsamp.duckdns.org
 port=1883
 tls=0

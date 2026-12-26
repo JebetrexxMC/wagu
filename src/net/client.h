@@ -124,7 +124,8 @@ public:
 
     eNetState GetState() const { return m_eState.load(); }
     uint8_t   GetMyId() const  { return m_nMyId; }
-    int       GetPing() const  { return m_nPing; }
+    int       GetPing() const  { return m_nPing; }   // 5.02.99: median of the last 5 measured round trips (0 = none yet)
+    bool      HasPing() const  { return m_nRttN > 0; }
     const char* GetHost() const { return m_szHost; }
     uint16_t  GetPort() const  { return m_nPort; }
     const char* GetServerName() const { return m_szServerName; }
@@ -173,7 +174,10 @@ private:
     std::atomic<uint64_t> m_nLastGamePoll{0};
     uint8_t     m_nMyId;
     int         m_nPing;
-    float       m_fPingAvg = -1.0f;   // 2.17: smoothed (one slow frame no longer shows as a spike)
+    float       m_fPingAvg = -1.0f;   // 2.17 (5.02.99: = m_nPing, the median below)
+    int         m_RttWin[5] = {};     // 5.02.99: last 5 measured round trips (ms)
+    int         m_nRttN = 0;
+    int         MedianRtt() const;
     int         m_nMaxPlayers = 0;
     char        m_szHost[64];
     char        m_szName[MP_NAME_LEN];

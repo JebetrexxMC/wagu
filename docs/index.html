@@ -197,7 +197,7 @@ sudo /opt/mp/console/mp-xdp.sh status</code></pre>
       <h2>Global network</h2>
       <p>Phones ping every regional broker at start and use the fastest. Server lists are shared between all regions, and game frames travel VPS to VPS to the server's home region, so each phone only talks to its nearest hub. New hubs can run HiveMQ, Eclipse Mosquitto (5-20 MB RAM, fine for 100+ phones) or EMQX (web dashboard), all with the same logins, topic rules and low-latency TCP tuning.</p>
       <div class="table-wrap"><table>
-        <thead><tr><th>Region</th><th>Fast locations</th></tr></thead>
+        <thead><tr><th>Region</th><th>Good places for a new hub (not all running yet: the region cards above show the measured ping of what runs today)</th></tr></thead>
         <tbody>
           <tr><td>Asia</td><td>Singapore, Hong Kong CN2 GIA / CMI, Tokyo CN2 GIA, Osaka Softbank</td></tr>
           <tr><td>Europe</td><td>Amsterdam AS9929 premium, Amsterdam, Frankfurt, London</td></tr>
