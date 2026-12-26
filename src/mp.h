@@ -18,6 +18,7 @@ struct MPSettings
     char  serverName[32]    = MP_DEFAULT_SERVER_NAME; // name of the server you host (same name + port = same server)
     char  hostedName[32]    = MP_DEFAULT_SERVER_NAME; // server this phone hosted last (restored on start)
     int   hostedPort        = MP_DEFAULT_PORT;
+    bool  hostedMine        = false;   // 5.02.98: hostedName is a server YOU made (Host button), not one you only joined
     float nametagSize       = 1.0f;
     float nametagDistance   = 60.0f;
     bool  showOwnTag        = true;

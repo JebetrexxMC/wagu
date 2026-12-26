@@ -169,6 +169,8 @@ static char                   s_szJobResolved[16] = "";      // that host resolv
 static QueuedJob              s_Queued;                      // waits for a background scan to finish
 static char                   s_szLostServerName[32] = "";
 static bool OnLostServer();   // defined below; true when a takeover search was scheduled
+static void HostLeftOffline(const char* name);   // 5.02.98: the host left -> stay in the world, offline
+static void MenuMpServerLost();                 // 5.02.98 (mp_menu.inc): a main menu Multiplayer load ends in the world
 static void AutoRejoinStart(const char* why); static bool AutoRejoinOnFail(); static void AutoRejoinDone(); static void AutoRejoinCancel(); static void AutoRejoinTick(uint64_t now);   // 5.02.84
 static int  s_nFeatWaitTries = 0;   // 3.53
 static bool DupFallBack();    // 3.23.5
@@ -2849,7 +2851,8 @@ public:
         if((r == REJECT_FULL || r == REJECT_VERSION) && AutoRejoinOnFail()) { ClearAllPlayers(); return; }   // 5.02.84: old slot still held - again in 4 s
         if(r == REJECT_SHUTDOWN)
         {
-            if(!OnLostServer()) SysMsg(COL_YELLOW, "The server was closed by its host.");
+            MenuMpServerLost();   // 5.02.98
+            if(!OnLostServer()) HostLeftOffline(client.GetServerName()[0] ? client.GetServerName() : s_szCurServer);   // 5.02.98
             ClearAllPlayers();
             return;
         }
@@ -2914,6 +2917,7 @@ public:
         // decide before the player list is cleared (takeover order = player id order)
         StopFeed(); JoinOverlayCancel();
         DcFeed("leave", "left the server (lost connection)");   // 5.02.80
+        MenuMpServerLost();    // 5.02.98: joined from the main menu: stay in the world (no black screen / neon menu)
         if(!OnLostServer())
         {   // 5.02.84: an internet / custom server: join it again by itself (was "Could not reconnect" and nothing)
             AutoRejoinStart("lost connection");
@@ -2927,6 +2931,7 @@ public:
         if(s_szDirectRelay[0] && client.IsDirect()) Online::DirectFailed(s_szDirectRelay);
         s_szDirectRelay[0] = 0;
         StopFeed(); JoinOverlayCancel();
+        MenuMpServerLost();    // 5.02.98
         if(!OnLostServer()) AutoRejoinStart("connection stuck");   // a LAN / 24/7 server has its own rejoin (takeover)
         ClearAllPlayers();
     }
@@ -5438,6 +5443,7 @@ static bool StartLocalServer(const char* name, int port)
     }
     MP_CopyStr(settings.hostedName, name, sizeof(settings.hostedName));
     settings.hostedPort = port;
+    settings.hostedMine = true;   // 5.02.98: only your own servers start here now (no more taking over someone else's)
     { const int ntd = PluginApply(name); if(ntd > 0) SysMsg(COL_SYSTEM, "Plugins: %d textdraws from files/TYFMC/MP/%s/", ntd, PluginFolderName(name).c_str()); }   // 3.50
     if(s_Server.IsMw3Server()) { char mp_[512]; snprintf(mp_, sizeof(mp_), "%s/mw3_stats.txt", s_szDataDir); s_Server.SetMw3File(mp_); }   // 3.23.1
     if(s_Server.IsRpServer()) { char rp_[512]; snprintf(rp_, sizeof(rp_), "%s/rp_citizens.txt", s_szDataDir); s_Server.SetRpFile(rp_); }   // 3.25
@@ -5687,10 +5693,11 @@ static bool OnLostServer()
         }
     }
     s_bTakeoverPending = true;
-    s_nTakeoverAt = MP_NowMs() + 500 + (uint64_t)(rank > 20 ? 20 : rank) * 2500;
+    // 5.02.98: nobody hosts a copy of someone else's server any more (no rank order): look for it again in 1.5 s
+    s_nTakeoverAt = MP_NowMs() + 1500; (void)rank;
     if(FeaturedName(s_szLostServerName, s_nLostPort)) SysMsg(COL_YELLOW, "Reconnecting to \"%s\" (host: " MP_BOT_NAME ")...", s_szLostServerName);   // 3.23.5
-    else if(!others) SysMsg(COL_YELLOW, "Connection to \"%s\" lost - you host it now (nobody else was on it)...", s_szLostServerName);
-    else SysMsg(COL_YELLOW, "The host left - moving to the new host...");
+    else SysMsg(COL_YELLOW, "Connection to \"%s\" lost - looking for it (you keep playing)...", s_szLostServerName);   // 5.02.98
+    (void)others;
     s_bQuietRejoin = true;   // 2.27: same server on another phone, you keep playing where you are
     return true;
 }
@@ -5705,6 +5712,15 @@ static int      s_nAutoRejoinTry = 0;
 static char     s_szArHost[256] = "", s_szArName[64] = "";
 static int      s_nArPort = 0;
 static void AutoRejoinCancel() { s_bAutoRejoin = false; s_nAutoRejoinTry = 0; }
+// 5.02.98: the host left / closed the server and it is not online any more: no copy on this phone, no menu -
+// you stay right where you are in the world and play offline. Join a server again from the MP menu.
+static void HostLeftOffline(const char* name)
+{
+    s_bTakeoverPending = false; s_nFeatWaitTries = 0;
+    MenuMpServerLost();
+    SysMsg(COL_YELLOW, "The host left \"%s\" - the server is offline. You keep playing offline here; open the MP menu to join another server.",
+           name && name[0] ? name : "the server");
+}
 static void AutoRejoinStart(const char* why)
 {
     if(s_bAutoRejoin) return;   // already rejoining (a failed try lands here again)
@@ -5719,6 +5735,17 @@ static void AutoRejoinStart(const char* why)
 static bool AutoRejoinOnFail()
 {
     if(!s_bAutoRejoin) return false;
+    // 5.02.98: the host closed / left the server (it is not in the server list any more): stop trying, play offline
+    if(s_nAutoRejoinTry >= 2 && !FeaturedName(s_szArName, s_nArPort) && Online::IsConnected())
+    {
+        std::vector<LanServer> snap = Online::Snapshot();
+        if(FindExact(snap, s_szArName, s_nArPort) < 0)
+        {
+            AutoRejoinCancel(); s_bQuietRejoin = false;
+            HostLeftOffline(s_szArName);
+            return true;
+        }
+    }
     if(s_nAutoRejoinTry >= 8)
     {
         AutoRejoinCancel(); s_bQuietRejoin = false;
@@ -5899,11 +5926,12 @@ static void FinishJob(int job, std::vector<LanServer>& list)
                 s_nTakeoverAt = MP_NowMs() + 4000;
                 return;
             }
-            if(StartLocalServer(s_szLostServerName, s_nLostPort))
-            {
-                s_bConnectingDefault = IsDefaultServer(s_szLostServerName, s_nLostPort);
-                DoConnect("127.0.0.1", s_nLostPort);
-            }
+            // 5.02.98: the host left and the server is gone: stay in the world and play offline. Before, this phone
+            // started its own copy of the other player's server ("Your server X is online" after the next start, the
+            // server listed online with its real host offline) - and a Multiplayer load from the main menu went back
+            // to the black loading screen and the old neon menu.
+            s_bQuietRejoin = false;
+            HostLeftOffline(s_szLostServerName);
             return;
         }
         case JOB_DUPCHECK:
@@ -6022,10 +6050,10 @@ static void ProcessBrokerStandby(uint64_t now)
     for(int k = 0; k < 4; ++k)
     {
         if(!missing[k] || now - missing[k] < wait) continue;
-        bool hostLan = settings.hostLan; int hostedPort = settings.hostedPort;
+        bool hostLan = settings.hostLan, hostedMine = settings.hostedMine; int hostedPort = settings.hostedPort;
         char hostedName[sizeof(settings.hostedName)]; MP_CopyStr(hostedName, settings.hostedName, sizeof(hostedName));
         if(!StartLocalServer(names[k], ports[k])) { settings.hostLan = hostLan; SaveConfig(); return; }
-        settings.hostLan = hostLan; settings.hostedPort = hostedPort; MP_CopyStr(settings.hostedName, hostedName, sizeof(settings.hostedName)); SaveConfig();   // standby only: never re-hosted at the next start
+        settings.hostLan = hostLan; settings.hostedMine = hostedMine; settings.hostedPort = hostedPort; MP_CopyStr(settings.hostedName, hostedName, sizeof(settings.hostedName)); SaveConfig();   // standby only: never re-hosted at the next start
         s_bStandbyHost = true; missing[k] = 0;
         logger->Info("Broker standby #%d: hosting %s in the background", MP::BrokerStandbyRank(), names[k]);
         SysMsg(COL_SYSTEM, "*** Broker standby #%d/%d: \"%s\" was offline - this phone hosts it in the background until the 24/7 host is back.", MP::BrokerStandbyRank(), MP_BROKER_POOL, names[k]);
@@ -6245,7 +6273,7 @@ void MP::SaveConfig()
         char path[512]; snprintf(path, sizeof(path), "%s/name.txt", s_szDataDir);
         if(FILE* f = fopen(path, "wb")) { fprintf(f, "%s\n", settings.name); fclose(f); }
     }
-    S("Name", settings.name); S("Host", settings.host); S("ServerName", settings.serverName); S("HostedName", settings.hostedName); I("HostedPort", settings.hostedPort); I("Port", settings.port); B("HostLAN", settings.hostLan);
+    S("Name", settings.name); S("Host", settings.host); S("ServerName", settings.serverName); S("HostedName", settings.hostedName); I("HostedPort", settings.hostedPort); B("HostedMine", settings.hostedMine); I("Port", settings.port); B("HostLAN", settings.hostLan);
     F("NametagSize", settings.nametagSize); F("NametagDistance", settings.nametagDistance);
     B("ShowOwnNametag", settings.showOwnTag); B("ShowHealthBars", settings.showHealthBars); B("ShowRadarIcons", settings.showRadarIcons);
     B("ShowChat", settings.showChat); B("ShowKillFeed", settings.showKillFeed); B("ShowStatus", settings.showStatus);
@@ -6292,6 +6320,10 @@ static void LoadConfig()
     settings.hostedPort      = ::cfg->GetInt("HostedPort", settings.port, "MP");
     if(settings.hostedPort <= 0 || settings.hostedPort > 65535) settings.hostedPort = MP_DEFAULT_PORT;
     settings.hostLan         = ::cfg->GetBool("HostLAN", false, "MP");
+    // 5.02.98: before, a phone that took over a server whose host left saved it as "the server this phone hosts" and
+    // hosted it again at every start ("Your server X is online" for a server that is not yours, listed online while
+    // its real host was offline). Old configs: yours only when it is the server you made yourself (ServerName).
+    settings.hostedMine      = ::cfg->GetBool("HostedMine", !strcasecmp(settings.hostedName, settings.serverName), "MP");
     settings.nametagSize     = ::cfg->GetFloat("NametagSize", 1.0f, "MP");
     settings.nametagDistance = ::cfg->GetFloat("NametagDistance", 60.0f, "MP");
     settings.showOwnTag      = ::cfg->GetBool("ShowOwnNametag", true, "MP");
@@ -8995,6 +9027,11 @@ void MP::Init(const char* dataDir)
     // screen and took every touch, so the game looked stuck). It opens only from the ⋮ menu -> Server.
 
     // saved server comes back on start; if someone else already runs it, we join that one instead
+    if(settings.hostLan && !settings.hostedMine)
+    {   // 5.02.98: a server this phone only took over (its host left) - never "Your server ... is online" for it
+        logger->Info("Start: not hosting \"%s\" again (not your server, it was only taken over)", settings.hostedName);
+        settings.hostLan = false; SaveConfig();
+    }
     if(settings.hostLan && LAN::HasNetwork())
     {
         settings.hostLan = false;

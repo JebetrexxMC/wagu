@@ -22,6 +22,7 @@ static bool     s_bMenuMpHeld = false;           // player frozen + invisible by
 static bool     s_bMenuMpMuted = false;
 static bool     s_bMenuMpLaunched = false;       // the launcher was opened for this black screen
 static std::atomic<bool> s_bMenuMpExit{false};
+static std::atomic<bool> s_bMenuMpRelease{false};   // 5.02.98: server lost -> release the hold on the game thread
 static std::atomic<bool> s_bMenuMpLoaded{false};  // the Multiplayer load is done (no more MP loading screen)   // [Single player] tapped (HUD -> game thread)
 static const uint64_t kMenuMpDelayMs = 5000 + 20 * 50;   // 5 s + 20 game ticks (50 ms) = 6 s
 // 4.13.9: one percent for the whole Multiplayer load (it went 0..99 for the game's load, then 0..100 again
@@ -384,6 +385,7 @@ static bool MenuMpOnline()
 // game thread, every frame (before the join flow, so the join screen's own HUD / camera calls win)
 static void MenuMpProcess(int ped, uint64_t now)
 {
+    if(s_bMenuMpRelease.exchange(false) && ped > 0) MenuMpRelease(ped);   // 5.02.98 (MenuMpServerLost)
     if(!s_bMenuMp.load()) return;
     if(s_bMenuMpExit.exchange(false))
     {   // [Single player]: the normal game, right where the save put you... at Grove Street
@@ -469,6 +471,20 @@ static void MenuMpProcess(int ped, uint64_t now)
         return;
     }
     s_bMenuMpCard = !NeonOn() && st == NET_DISCONNECTED && !FloatMenu::IsPageOpen(FloatMenu::PAGE_SERVER);
+}
+
+// 5.02.98: a server joined from the main menu (Multiplayer load, neon or not) is lost - the host left, it closed or the
+// connection dropped. Before, MP went back to its black Multiplayer screen (the neon loading screen) and then the old
+// neon server menu. Now the Multiplayer load is over: you stay in the world where you are (like Resume + join) and play
+// offline; a rejoin / another server runs from the MP menu as usual. Only a Leave you tap yourself keeps the old flow.
+static void MenuMpServerLost()
+{
+    if(!s_bMenuMp.load()) return;
+    s_bMenuMp = false; s_bNeonPendingJoin = false; s_bMenuMpLaunched = false;
+    s_bMenuMpViaLoad = false; s_nMenuMpUiMs = 0; s_nMenuMpRescue = 0;
+    s_bMenuMpBlack = false; s_nMenuMpPct = -1; s_nMenuMpFade = 0; s_bMenuMpCard = false;
+    s_bMenuMpRelease = true;   // the game thread gives back control / HUD / sound if they were held
+    logger->Info("Main menu: Multiplayer -> server lost: staying in the world (offline)");
 }
 
 static bool MenuMpActive() { return s_bMenuMp.load(); }
