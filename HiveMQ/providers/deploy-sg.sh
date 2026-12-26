@@ -167,8 +167,10 @@ out ip "$IP"; out image "$IMAGE"
 # ------------------------------------------------------------------ SSH in, wait for cloud-init
 SSHO=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ServerAliveInterval=30 -o ConnectTimeout=15)
 ok=""
+SSHO+=(-o BatchMode=yes -o IdentitiesOnly=yes)
 for i in $(seq 1 "${SSH_TRIES:-60}"); do
-    for u in "$SSH_USER" root ubuntu; do ssh "${SSHO[@]}" -p "${SSH_PORT:-22}" "$u@$IP" true 2>/dev/null && { SSH_USER=$u; ok=1; break 2; }; done
+    # one user only: OpenSSH 9.8+ (Ubuntu 26.04) penalizes an address after failed logins (PerSourcePenalties)
+    ssh "${SSHO[@]}" -p "${SSH_PORT:-22}" "$SSH_USER@$IP" true 2>/dev/null && { ok=1; break; }
     sleep 10
 done
 [ -n "$ok" ] || { ssh "${SSHO[@]}" -p "${SSH_PORT:-22}" -o LogLevel=INFO "$SSH_USER@$IP" true || true; die "cannot SSH to $IP (a reused VM made with another key? add the VPS_SSH_KEY secret it was made with)"; }
