@@ -5,7 +5,7 @@
 # the HiveMQ kit (broker + mp_server + the 4 MP servers as systemd services, ufw) + PC crossplay on 7777.
 #
 #   ./make_seed.sh                      random password (printed, saved in out/password.txt)
-#   PASSWORD=secret SSH_KEY="ssh-ed25519 AAAA..." REGION=Asia HOSTNAME=mp-server ./make_seed.sh
+#   PASSWORD=secret SSH_KEY="ssh-ed25519 AAAA..." REGION=Asia HOSTNAME_MP=mp-server ./make_seed.sh
 #   SERIAL=1  the installed system prints to the serial port (headless QEMU)
 #   SHUTDOWN=poweroff  (default reboot: after the install the PC starts from its disk)
 #   EXTRA_ARGS=--no-online  extra mp_server flags (the CI test uses it: not listed in the lobby)
@@ -13,7 +13,7 @@
 set -eu
 cd "$(dirname "$0")"
 OUT="${OUT:-out}"; mkdir -p "$OUT/seed"
-REGION="${REGION:-Asia}"; HN="${HOSTNAME_MP:-${HOSTNAME:-mp-server}}"; HN="${HN%%.*}"
+REGION="${REGION:-Asia}"; HN="${HOSTNAME_MP:-mp-server}"; HN="${HN%%.*}"
 SAMP_PORT="${SAMP_PORT-7777}"; EXTRA_ARGS="${EXTRA_ARGS:-}"; SHUTDOWN="${SHUTDOWN:-reboot}"
 # kernel consoles of the installed PC: screen last (= /dev/console) on a PC, serial last with SERIAL=1 (VM / CI)
 CONS="console=ttyS0,115200n8 console=tty0"; [ "${SERIAL:-0}" = 1 ] && CONS="console=tty0 console=ttyS0,115200n8"

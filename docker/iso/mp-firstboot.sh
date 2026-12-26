@@ -23,7 +23,15 @@ if curl -fsSL --retry 5 "$SITE/downloads/HiveMQ-kit.tar.gz" | tar -xz -C "$K" &&
 else rm -rf "$K"; git clone -q --depth 1 --filter=blob:none --sparse "$KIT_REPO" "$K" && git -C "$K" sparse-checkout set HiveMQ || exit 1; fi
 
 say "installing: HiveMQ broker + mp_server (built here, $(uname -m)) + the 4 MP servers, region $REGION"
-cd "$K/HiveMQ" && bash ./install.sh --region "$REGION" </dev/null || { say "HiveMQ/install.sh failed"; exit 1; }
+# the first boot also runs cloud-init and apt's daily update: wait until apt is free, then up to 3 tries
+apt_free() { ! pgrep -x 'apt|apt-get|dpkg|unattended-upgr|aptd' >/dev/null 2>&1 && { ! command -v fuser >/dev/null || ! fuser /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock >/dev/null 2>&1; }; }
+ok=0
+for try in 1 2 3; do
+    for i in $(seq 1 120); do apt_free && break; [ $i = 1 ] && say "waiting for apt (another apt-get runs)"; sleep 5; done
+    (cd "$K/HiveMQ" && bash ./install.sh --region "$REGION" </dev/null) && { ok=1; break; }
+    say "HiveMQ/install.sh failed (try $try of 3)"; sleep 20
+done
+[ $ok = 1 ] || exit 1
 
 for n in mp-server mp-bcw mp-mw3 mp-rp; do
     U=/etc/systemd/system/$n.service; [ -f "$U" ] || continue

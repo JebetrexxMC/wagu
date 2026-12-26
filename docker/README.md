@@ -47,7 +47,7 @@ AUTO=1 ./run_qemu.sh                  # or: install + start it in QEMU (KVM) to 
 ```
 
 Options: `PASSWORD=...` (else a random one in `out/password.txt`), `SSH_KEY="ssh-ed25519 ..."`, `REGION`,
-`HOSTNAME=mp-server`, `SAMP_PORT=7777` (`0` = no PC port), `EXTRA_ARGS` (extra `mp_server` options),
+`HOSTNAME_MP=mp-server`, `SAMP_PORT=7777` (`0` = no PC port), `EXTRA_ARGS` (extra `mp_server` options),
 `SERIAL=1` (console on the serial port, for headless machines).
 
 Windows: make the ISO on Linux / WSL (`wsl` then the lines above), then write
