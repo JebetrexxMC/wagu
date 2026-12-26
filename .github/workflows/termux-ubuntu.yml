@@ -111,7 +111,7 @@ jobs:
       - name: boot + first-boot service + UDP 1922
         working-directory: docker/iso
         run: |
-          (BOOT_ONLY=1 NOGUI=1 RAM=6144 CPUS=4 ./run_qemu.sh < /dev/null > boot.log 2>&1 &)
+          (AUTO=1 BOOT_ONLY=1 NOGUI=1 RAM=6144 CPUS=4 ./run_qemu.sh < /dev/null > boot.log 2>&1 &)
           cat > probe.py <<'EOF'
           import socket, struct, sys, time
           s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(1.0)

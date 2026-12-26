@@ -71,7 +71,8 @@ row "restart after kill" "back: $(echo "$r" | tail -1)"
 
 step "5. playit tunnel helper (agent download + run in Ubuntu; no playit account in CI)"
 mp-server ubuntu tunnel on </dev/null; sleep 20; mp-ubuntu tunnel status
-if [ -x "$D/ubuntu/playit/playit-linux-amd64" ] && mp-ubuntu exec "$D/ubuntu/playit/playit-linux-amd64" --help >/dev/null 2>&1; then a="playitd (aarch64) runs in Ubuntu"; else a="playitd not downloaded / not running"; fi
+pv=$(mp-ubuntu exec bash -c 'B=ubuntu/playit/playit-linux-amd64; [ -x "$B" ] || { curl -fsSL https://github.com/JebetrexxMC/wagu/releases/download/playit-mp/mp-playitd-linux-aarch64 -o /tmp/playitd && chmod +x /tmp/playitd && B=/tmp/playitd; }; od -An -tx1 -j18 -N2 "$B" | tr -d " "; "$B" --version 2>&1 | head -1 || "$B" --help 2>&1 | head -1')
+if [ "$(echo "$pv" | head -1)" = b700 ] && [ -n "$(echo "$pv" | sed -n 2p)" ]; then a="arm64 playitd runs in Ubuntu ($(echo "$pv" | sed -n 2p))"; else a="playitd check failed: $pv"; fi
 c=$(grep -o '"claim_url": "[^"]*"' "$D/ubuntu/playit/playit.json" 2>/dev/null | cut -d'"' -f4)
 row "playit tunnel" "$a; claim link made: ${c:-none} (an account link is needed for the address)"
 mp-server ubuntu tunnel off </dev/null

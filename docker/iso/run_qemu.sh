@@ -16,6 +16,7 @@ accel=(); [ -w /dev/kvm ] && accel=(-enable-kvm -cpu host)
 gui=(); [ "$NOGUI" = 1 ] && gui=(-nographic)
 net=(-nic "user,model=virtio-net-pci,hostfwd=tcp::${SSH_PORT:-2222}-:22,hostfwd=udp::${MP_PORT:-1922}-:1922,hostfwd=udp::${SAMP_FWD:-7777}-:7777")
 vm() { qemu-system-x86_64 "${accel[@]}" -m "${RAM:-4096}" -smp "${CPUS:-2}" -drive file=disk.qcow2,if=virtio "$@" "${net[@]}" "${gui[@]}"; }
+[ "$BOOT_ONLY" = 1 ] && AUTO=1   # BOOT_ONLY = start the installed disk (never the ISO again)
 if [ "$AUTO" = 1 ]; then
     AUTO_ISO=out/ubuntu-26.04.1-mp-autoinstall-amd64.iso
     if [ "$BOOT_ONLY" != 1 ]; then
