@@ -10,6 +10,7 @@
 #            VULTR_API_KEY (my.vultr.com > Account > API)
 #   hetzner  Hetzner Singapore (sin), cpx12 1 vCPU / 2 GB - EUR 15.99/month excl. VAT, 0.5 TB traffic
 #            HCLOUD_TOKEN (console.hetzner.com > project > Security > API tokens, Read & Write)
+#   ssh      any Ubuntu VM you already have (any provider): SG_IP=1.2.3.4, SSH_USER=root, VPS_SSH_KEY (never auto)
 # Ubuntu 26.04 LTS is used where the provider has it (Vultr os_id 2760, Hetzner image ubuntu-26.04);
 # otherwise 24.04 with a clear log line (Oracle had no 26.04 platform image yet in Dec 2026).
 #
@@ -57,7 +58,9 @@ case "$PROVIDER" in
     oracle)  has_oracle || die "PROVIDER=oracle needs OCI_USER OCI_TENANCY OCI_FINGERPRINT OCI_REGION OCI_KEY" 2;;
     vultr)   [ -n "${VULTR_API_KEY:-}" ] || die "PROVIDER=vultr needs the secret VULTR_API_KEY" 2;;
     hetzner) [ -n "${HCLOUD_TOKEN:-}" ] || die "PROVIDER=hetzner needs the secret HCLOUD_TOKEN" 2;;
-    *) die "PROVIDER must be auto, oracle, vultr or hetzner";;
+    ssh)     [ -n "${SG_IP:-}" ] || die "PROVIDER=ssh needs SG_IP (the VM's public IPv4)" 2
+             [ -n "${VPS_SSH_KEY:-}" ] || die "PROVIDER=ssh needs the secret VPS_SSH_KEY (its public key in the VM's authorized_keys)" 2;;
+    *) die "PROVIDER must be auto, oracle, vultr, hetzner or ssh";;
 esac
 say "provider: $PROVIDER (Singapore), server name $SG_NAME, Ubuntu $UBUNTU wanted"
 out provider "$PROVIDER"
@@ -154,6 +157,8 @@ oracle)
         echo "### Singapore server: Oracle had no free Ampere capacity in ap-singapore-1 within $ORACLE_MINUTES min - run again (or let oracle-claim.yml retry hourly)" >> "$SUMMARY"
         die "Oracle: no capacity yet in ap-singapore-1 - run the workflow again later (Always Free A1 is often full)" 3
     fi;;
+ssh)
+    IP="$SG_IP"; SSH_USER="${SSH_USER:-root}"; IMAGE="(your VM)";;
 esac
 [ -n "$IP" ] || die "the VM has no public IPv4 yet"
 say "VM $SG_NAME: $IP ($PROVIDER, ${IMAGE:-image already chosen})"
@@ -163,11 +168,11 @@ out ip "$IP"; out image "$IMAGE"
 SSHO=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ServerAliveInterval=30 -o ConnectTimeout=15)
 ok=""
 for i in $(seq 1 60); do
-    for u in "$SSH_USER" root ubuntu; do ssh "${SSHO[@]}" "$u@$IP" true 2>/dev/null && { SSH_USER=$u; ok=1; break 2; }; done
+    for u in "$SSH_USER" root ubuntu; do ssh "${SSHO[@]}" -p "${SSH_PORT:-22}" "$u@$IP" true 2>/dev/null && { SSH_USER=$u; ok=1; break 2; }; done
     sleep 10
 done
 [ -n "$ok" ] || die "cannot SSH to $IP (a reused VM made with another key? add the VPS_SSH_KEY secret it was made with)"
-S() { ssh "${SSHO[@]}" "$SSH_USER@$IP" "$@"; }
+S() { ssh "${SSHO[@]}" -p "${SSH_PORT:-22}" "$SSH_USER@$IP" "$@"; }
 SUDO=""; [ "$SSH_USER" = root ] || SUDO="sudo"
 say "SSH ok as $SSH_USER; waiting for cloud-init"
 S "$SUDO cloud-init status --wait >/dev/null 2>&1 || true; grep PRETTY /etc/os-release; uname -m"
@@ -201,7 +206,7 @@ rm -rf /opt/mp-kit && mkdir -p /opt/mp-kit && tar xzf /tmp/mp-kit.tgz -C /opt/mp
 install -d -m 700 /etc/mp-hivemq
 if [ ! -f /etc/mp-hivemq/mp.env ]; then mv /tmp/mp.env.new /etc/mp-hivemq/mp.env; else rm -f /tmp/mp.env.new; fi
 chmod 600 /etc/mp-hivemq/mp.env
-cd /opt/mp-kit/HiveMQ && MP_LOCAL_SRC=/opt/mp-kit OMP247=\${OMP247:-1} bash install.sh $ARGS 2>&1 | tee /var/log/mp-sg-install.log | tail -40
+cd /opt/mp-kit/HiveMQ && MP_LOCAL_SRC=/opt/mp-kit OMP247=${OMP247:-1} bash install.sh $ARGS 2>&1 | tee /var/log/mp-sg-install.log | tail -40
 EOF
 
 # ------------------------------------------------------------------ DuckDNS (now + every 5 min on the VM)

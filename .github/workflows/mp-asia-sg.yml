@@ -17,8 +17,14 @@ on:
       provider:
         description: "Cloud (auto = Oracle free, else Vultr, else Hetzner - whichever secret exists)"
         type: choice
-        options: [auto, oracle, vultr, hetzner]
+        options: [auto, oracle, vultr, hetzner, ssh]
         default: auto
+      ip:
+        description: "provider ssh only: public IPv4 of a VM you already have (VPS_SSH_KEY must log in)"
+        default: ""
+      ssh_user:
+        description: "provider ssh only: SSH user (root or a sudo user)"
+        default: "root"
       plan:
         description: "Plan override (empty = vc2-1c-2gb on Vultr, cpx12 on Hetzner; Oracle = A1 2 OCPU / 12 GB)"
         default: ""
@@ -61,6 +67,35 @@ jobs:
           [ $? = 0 ] || { echo "::error::deploy-sg.sh did not stop with the secret list (rc $rc)"; exit 1; }
           echo "no-secret check ok (exit $rc)"
           bash -n HiveMQ/providers/deploy-sg.sh
+  e2e:   # the whole install half of deploy-sg.sh, with this Ubuntu 26.04 runner as "the VM" (PROVIDER=ssh)
+    if: github.event_name == 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            HiveMQ
+            server
+            src/net
+            third_party/mbedtls
+            third_party/pawn-amx
+            third_party/sqlite
+            third_party/puff
+            third_party/unrar
+            third_party/omp-raknet
+            docs/regions.txt
+          sparse-checkout-cone-mode: false
+      - name: sshd on the runner + a test key
+        run: |
+          sudo apt-get install -y -qq openssh-server >/dev/null
+          sudo systemctl start ssh || sudo systemctl start sshd
+          ssh-keygen -q -t ed25519 -N '' -f /tmp/k
+          install -m 700 -d ~/.ssh; cat /tmp/k.pub >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys
+      - name: deploy-sg.sh PROVIDER=ssh to 127.0.0.1
+        run: |
+          export VPS_SSH_KEY="$(cat /tmp/k)" PROVIDER=ssh SG_IP=127.0.0.1 SSH_USER="$USER" DUCK_NAME= OMP247=0
+          bash HiveMQ/providers/deploy-sg.sh
   sg:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -68,6 +103,8 @@ jobs:
     env:
       PROVIDER: ${{ inputs.provider }}
       PLAN: ${{ inputs.plan }}
+      SG_IP: ${{ inputs.ip }}
+      SSH_USER: ${{ inputs.ssh_user }}
       DUCK_NAME: ${{ inputs.duckdns_name }}
       SWITCH_ASIA: ${{ inputs.switch_asia && '1' || '0' }}
       RUN_BRIDGE: ${{ inputs.bridge && '1' || '0' }}
