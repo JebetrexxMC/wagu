@@ -230,6 +230,11 @@ PUBLIC_MIRROR=1
 # public brokers to list them on (space separated)
 PUBLIC_MIRROR_BROKERS="mqtt://broker.hivemq.com:1883"
 EOF
+# 5.02.99: a hand-made / deploy-written mp.env may lack some logins: add random ones (never overwrite)
+for k in MP_USER:mp WEB_USER:web MP_PASS: WEB_PASS: BRIDGE_PASS: ADMIN_PASS:; do
+    n="${k%%:*}"; d="${k#*:}"
+    grep -q "^$n=" "$ENV_FILE" || { echo "$n=${d:-$(rand 32)}" >> "$ENV_FILE"; say "mp.env had no $n: added one"; }
+done
 # shellcheck disable=SC1090
 . "$ENV_FILE"
 # 3.33: servers installed before 3.33 have the old 512 KB/s limit in mp.env: raise it (ping went high when a relay host got busy)
