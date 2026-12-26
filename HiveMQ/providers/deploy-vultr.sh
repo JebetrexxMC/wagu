@@ -14,7 +14,7 @@ API=https://api.vultr.com/v2
 # MP_CRED_PROXY=1: an HTTPS proxy adds the API key / DuckDNS token (nothing secret in this script)
 if [ "${MP_CRED_PROXY:-0}" != 1 ]; then : "${VULTR_API_KEY:?set VULTR_API_KEY (my.vultr.com > Account > API)}"; fi
 PLAN="${PLAN:-vc2-1c-2gb}"
-OS_ID="${OS_ID:-2284}"          # Ubuntu 24.04 LTS x64
+OS_ID="${OS_ID:-2760}"          # Ubuntu 26.04 LTS x64 (5.02.99; 2284 = 24.04)
 DIR="$(cd "$(dirname "$0")" && pwd)"
 v() {
     local m=$1 p=$2; shift 2

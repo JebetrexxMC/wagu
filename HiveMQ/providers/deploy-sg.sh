@@ -222,7 +222,7 @@ After=network-online.target
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/mp-hivemq/duckdns.env
-ExecStart=/bin/sh -c 'curl -fsS "https://www.duckdns.org/update?domains=$DUCK_NAMES&token=$DUCKDNS_TOKEN&ip=" ; echo'
+ExecStart=/bin/sh -c 'curl -4 -fsS "https://www.duckdns.org/update?domains=$DUCK_NAMES&token=$DUCKDNS_TOKEN&ip=" ; echo'
 U
 cat > /etc/systemd/system/mp-duckdns.timer <<'U'
 [Unit]

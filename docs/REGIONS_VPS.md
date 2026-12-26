@@ -1,8 +1,8 @@
 # MP regions: one VPS per city (4.12)
 
 Up to 4.11 all four region names (`mpsamp`, `eusamp`, `nasamp`, `ocsamp.duckdns.org`) pointed at the
-same home connection in Cagayan de Oro (Converge, PH). Players in the Philippines got a good ping,
-everybody else connected across an ocean to one home line, whatever region they picked.
+same single connection in the Philippines (Converge, PH). Players in the Philippines got a good ping,
+everybody else connected across an ocean to that one line, whatever region they picked.
 
 4.12 moves each region to its own VPS in its own city:
 
@@ -83,11 +83,78 @@ Misaka Network (LAX02, SIN03, FRA13) has no script: order the KVM VPS in the por
 
 Without the token, change the 4 names on duckdns.org yourself (one IP each).
 
+## 5.02.99: Singapore Asia server on Ubuntu 26.04, one click
+
+Today the Asia region (`mpsamp.duckdns.org`) runs on the current Asia host, a Converge line in the
+Philippines. It stays the Asia server until a Singapore VM is up and checked. Real ICMP ping from Philippine
+probes ([globalping.io](https://globalping.io), measured 2026-12-26):
+
+| Target | Manila (Huawei Cloud) | Quezon City (Converge) | Cebu (Globe) | Other PH probe |
+|---|---|---|---|---|
+| current Asia host `mpsamp.duckdns.org` | 18 ms | 28 ms | - | Butuan 30 ms, Angeles 25 ms |
+| Vultr Singapore `sgp-ping.vultr.com` | 33 ms | - | 46 ms | Butuan 58 ms |
+| Hetzner Singapore `sin-speed.hetzner.com` | - | - | 42 ms | Taguig (PLDT) 77 ms |
+| Oracle `ap-singapore-1` (object storage) | 57 ms | 30 ms | - | Calamba (Converge) 35 ms, Cebu (Smart) 82 ms |
+
+So Singapore gives Philippine players about 30-60 ms (carrier dependent) - a bit more than a server inside
+the Philippines, but a datacenter line that is always on and much closer for the rest of Asia.
+
+### Run it
+
+1. Add ONE cloud login as a repository secret (Settings > Secrets and variables > Actions > New repository secret):
+
+   | Cloud | Price (Singapore) | Secrets |
+   |---|---|---|
+   | Oracle Cloud Always Free | $0: Ampere A1 2 OCPU / 12 GB arm64 ([Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)), only in the account's **home region** - pick **Singapore (ap-singapore-1)** at sign-up, it cannot be changed later | `OCI_USER` `OCI_TENANCY` `OCI_FINGERPRINT` `OCI_REGION` (= `ap-singapore-1`) `OCI_KEY` (Profile > My profile > API keys > Add API key) |
+   | Vultr `sgp` | `vc2-1c-2gb` 1 vCPU / 2 GB, $10/month ($0.014/h) ([pricing](https://www.vultr.com/pricing/)) | `VULTR_API_KEY` (my.vultr.com > Account > API; Access Control: allow all, GitHub runners change IP) |
+   | Hetzner `sin` | `cpx12` 1 vCPU / 2 GB, EUR 15.99/month excl. VAT, 0.5 TB traffic ([Singapore](https://www.hetzner.com/cloud-singapore/)) | `HCLOUD_TOKEN` (Console > project > Security > API tokens, Read & Write) |
+
+   Recommended too: `MP_BRIDGE_PASS` + `MP_ADMIN_PASS` (the same values as the other region servers),
+   `DUCKDNS_TOKEN` (the duckdns.org account that owns `mpsamp`), `VPS_SSH_KEY` (private SSH key; without it
+   the run makes a one-time key and later runs cannot log in to the VM). Optional variable `MP_EMAIL`.
+2. Actions > **MP Asia Singapore server** > Run workflow (provider `auto` = Oracle if its secrets exist, else Vultr,
+   else Hetzner). Without any cloud secret the run stops in the first step and lists exactly these secrets.
+3. The run creates (or reuses) the VM `mp-asia-sg` in Singapore with **Ubuntu 26.04 LTS** (Vultr `os_id` 2760,
+   Hetzner image `ubuntu-26.04`; Oracle had no 26.04 platform image yet, so it logs
+   "falling back to Ubuntu 24.04" and uses 24.04), opens the ports, copies the kit + server source over SSH and runs
+   `HiveMQ/install.sh --region Asia` with the Asia logins of `regions.txt`. It points `mpsamp-sg.duckdns.org`
+   at the VM (plus a 5-minute updater on the VM) and prints the ping in the run summary: UDP 1922 game query
+   and MQTT login from the runner (a US machine, so ~170-200 ms there is normal) and an ICMP ping from real
+   Philippine probes.
+
+Same thing from a PC: `export VULTR_API_KEY=...; bash HiveMQ/providers/deploy-sg.sh` (or `HCLOUD_TOKEN`, or the `OCI_*` values).
+Oracle often answers "Out of host capacity" for free A1 servers: the run keeps asking for `oracle_minutes`
+(default 50), then ends with a note to run it again.
+
+### Switching Asia to Singapore
+
+How the mod uses the `[Asia]` block of `regions.txt` (`src/net/online.cpp`):
+
+- every `host=` line in a region block is one more broker of that region (Asia already has two: `mqtt` 1883
+  and the `mqtts` 8883 fallback, the same machine);
+- the region ping in the menu is the **lowest** TCP connect time over all hosts of the region;
+- but the phone connects to the hosts of its region **in file order** (on purpose: a host and the players who
+  want the same region must land on the same broker). A second host only takes over when the first does not answer.
+
+So adding the Singapore VM as a second `host=` at the end of `[Asia]` makes it a failover only (and the region
+ping would show the faster host while the phone still uses the first). Two ways that work:
+
+- **A (recommended, nothing in the mod or regions.txt changes):** when the Singapore VM is checked (the run
+  summary shows UDP 1922 + MQTT answering), run the workflow again with `switch_asia` = true and `bridge` =
+  true. It moves `mpsamp.duckdns.org` to the VM. Stop the DuckDNS updater and MpBridge on the current Asia host
+  (otherwise it moves `mpsamp` back, and two bridges copy every listing twice). Back: point `mpsamp` at the old IP again.
+- **B (both stay):** put the Singapore `host=` lines (e.g. `host=mpsamp-sg.duckdns.org` and
+  `host=mqtts://mpsamp-sg.duckdns.org:8883`) **first** in `[Asia]` and keep `mpsamp` after them as failover.
+  The two Asia brokers must be bridged so both lists show every server: add
+  `EXTRA_BROKERS="Asia-SG=mpsamp-sg.duckdns.org"` to `/etc/mp-hivemq/mp.env` on the server that runs MpBridge
+  (`RUN_BRIDGE=1`, same `BRIDGE_PASS` on both) and run `install.sh` there again. The region labels in
+  `regions.txt` are kept by the region / ping work (branch `real-ping`); change them there.
+
 ## DuckDNS note
 
 DuckDNS ([server code](https://github.com/BenjaminHCCarr/duckdns-mirror), `UpdateServlet`) takes the
 address the update comes **from** when `ip=` is empty. If that request goes out over IPv6, only the
-AAAA record changes and the A record (IPv4) stays on the old home address. `user-data.sh` therefore
+AAAA record changes and the A record (IPv4) stays on the old address. `user-data.sh` therefore
 sends it with `curl -4`, retries until the answer is `OK`, and repeats it every 5 minutes (cron).
 If Docker is already installed on the VPS it uses the
 [linuxserver/docker-duckdns](https://github.com/linuxserver/docker-duckdns) container instead
@@ -99,11 +166,11 @@ docker run -d --name=mp-duckdns --net=host -e SUBDOMAINS=mpsamp -e TOKEN=your-to
 ```
 
 One subdomain per VPS (`mpsamp` on the Singapore one, `eusamp` on Frankfurt, `nasamp` on Los Angeles,
-`ocsamp` on Sydney). Never put all four names in one updater, that is what tied them to one home IP.
+`ocsamp` on Sydney). Never put all four names in one updater, that is what tied them to one IP.
 
 ## Check
 
 - `getent hosts mpsamp.duckdns.org eusamp.duckdns.org nasamp.duckdns.org ocsamp.duckdns.org` = 4 different IPs.
 - MP Launcher > region pin: each region shows its own ping. A region still on the same machine as
   another one is shown as "same server as Asia" and Auto never picks it (4.12).
-- Your home line can stay as a 5th, private server; it is no longer the lobby of all 4 regions.
+- An older machine can stay as a 5th, private server; it is no longer the lobby of all 4 regions.

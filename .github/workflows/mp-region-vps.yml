@@ -1,5 +1,5 @@
 # MP region VPS (4.05.2): point one region at its own VPS in one click.
-#   1. Rent a VPS in the region (Ubuntu 22.04 / 24.04 or Debian 12, 2 GB+ RAM; HiveMQ/global/README.md
+#   1. Rent a VPS in the region (Ubuntu 22.04 / 24.04 / 26.04 or Debian 12, 2 GB+ RAM; HiveMQ/global/README.md
 #      lists fast locations) and put the public key of VPS_SSH_KEY in root's ~/.ssh/authorized_keys
 #      (most providers have an "SSH key" box when you create the server).
 #   2. Repo Settings -> Secrets and variables -> Actions -> New secret (once for all regions):

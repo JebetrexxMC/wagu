@@ -21,6 +21,26 @@ Game traffic stays inside one region (no bridging), so ping is only phone -> nea
 
 
 
+## 5.02.99: Singapore Asia server on Ubuntu 26.04, one click
+
+- **Actions > MP Asia Singapore server > Run workflow** creates (or reuses) the VM `mp-asia-sg` in Singapore on
+  Ubuntu 26.04 LTS, installs everything with `install.sh --region Asia`, points `mpsamp-sg.duckdns.org` at it and
+  prints the real ping (UDP 1922 game query, MQTT login, ICMP from Philippine probes). Same from a PC:
+  `bash providers/deploy-sg.sh`.
+- One cloud secret is enough, free first: Oracle Cloud Always Free in home region `ap-singapore-1`
+  (`OCI_USER` `OCI_TENANCY` `OCI_FINGERPRINT` `OCI_REGION` `OCI_KEY`, $0), Vultr `sgp` (`VULTR_API_KEY`,
+  vc2-1c-2gb $10/month) or Hetzner `sin` (`HCLOUD_TOKEN`, cpx12 EUR 15.99/month + VAT). Without one the run stops
+  in its first step and lists them. Oracle has no Ubuntu 26.04 image yet: it says so and uses 24.04.
+- The current Asia host `mpsamp.duckdns.org` stays the Asia region until you switch (`switch_asia`), or list the
+  Singapore host first in `[Asia]` of regions.txt (the phone connects in file order, the region ping is the fastest
+  host): see [docs/REGIONS_VPS.md](../docs/REGIONS_VPS.md#50299-singapore-asia-server-on-ubuntu-2604-one-click).
+- `install.sh` on Ubuntu 26.04 (x64 + arm64) is tested on every change by `mp-ubuntu2604-test.yml`: on the
+  ubuntu-26.04 runners with systemd and in a plain `ubuntu:26.04` container. Without systemd install.sh starts the
+  services itself (logs in `/var/log/mp/`, `MP_NO_SYSTEMD=1` forces it). `MP_LOCAL_SRC=/path/to/repo` builds
+  mp_server from a local copy; `UFW=0` in mp.env leaves the firewall alone; a failed step prints its line.
+- `tools/mp-probe.py udp|mqtt|all HOST`: real round-trip check of a region server (no libraries).
+- `EXTRA_BROKERS="Asia-SG=host"` in mp.env: more brokers for MpBridge (two Asia servers, one list).
+
 ## 3.39.1: saved progress, houses after rejoin
 
 - `progress.txt` (next to `homes.txt`, change it with `--progress-file PATH`) keeps every player's place, money, weapons + ammo, health, armour, hunger and energy. Default server: by account (after the login); custom servers: by account or phone. Not used on Brief Case War, MW3 or Mega Vil (they keep their own saves).

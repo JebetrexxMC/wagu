@@ -10,6 +10,7 @@
 #   EU_LOC=nbg1 bash deploy-hetzner.sh europe      # Nuremberg instead of Falkenstein
 #   bash deploy-hetzner.sh --list
 set -euo pipefail
+# 5.02.99: Ubuntu 26.04 LTS (Hetzner image ubuntu-26.04 since 2026-05-18); IMAGE=ubuntu-24.04 for the old one
 API=https://api.hetzner.cloud/v1
 if [ "${MP_CRED_PROXY:-0}" != 1 ]; then : "${HCLOUD_TOKEN:?set HCLOUD_TOKEN (Hetzner Console > Security > API tokens)}"; fi
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -42,8 +43,8 @@ fi
 for R in "${REGIONS[@]}"; do
     L=$(loc "$R"); [ "$L" = "?" ] && { echo "$R: Hetzner has no city for it (oceania: use deploy-vultr.sh oceania or deploy-ovh.sh oceania)"; continue; }
     UD=$(sed -e "s/__REGION__/$R/" -e "s/__DUCKDNS__/${DUCKDNS_TOKEN:-}/" "$DIR/user-data.sh")
-    BODY=$(jq -n --arg n "mp-$R" --arg t "$(stype "$R")" --arg l "$L" --arg u "$UD" --argjson f "$FW" --arg r "$R" \
-        '{name:$n,server_type:$t,image:"ubuntu-24.04",location:$l,user_data:$u,firewalls:[{firewall:$f}],labels:{mp:$r},public_net:{enable_ipv4:true,enable_ipv6:true}}')
+    BODY=$(jq -n --arg n "mp-$R" --arg t "$(stype "$R")" --arg l "$L" --arg u "$UD" --argjson f "$FW" --arg r "$R" --arg i "${IMAGE:-ubuntu-26.04}" \
+        '{name:$n,server_type:$t,image:$i,location:$l,user_data:$u,firewalls:[{firewall:$f}],labels:{mp:$r},public_net:{enable_ipv4:true,enable_ipv6:true}}')
     IP=$(h POST /servers -d "$BODY" | jq -r '.server.public_net.ipv4.ip')
     echo "mp-$R: created in $L ($(stype "$R")), IP $IP"
     if { [ -n "${DUCKDNS_TOKEN:-}" ] || [ "${MP_CRED_PROXY:-0}" = 1 ]; } && [ -n "$IP" ] && [ "$IP" != null ]; then

@@ -895,6 +895,13 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### MP 5.02.99: Singapore Ubuntu 26.04 server, one click
+
+- **Singapore Asia server in one click:** Actions > "MP Asia Singapore server" creates a real Ubuntu 26.04 LTS VM in Singapore (Oracle Cloud Always Free in ap-singapore-1, else Vultr sgp, else Hetzner sin - whichever login secret exists), installs HiveMQ + the 24/7 servers, points DuckDNS and measures the real ping (game UDP 1922, MQTT 1883, and an ICMP ping from probes in the Philippines). Without a cloud secret it stops at once and lists exactly which secret to add. Oracle has no Ubuntu 26.04 image yet, so it uses 24.04 and says so.
+- **Asia stays on mpsamp.duckdns.org** until the Singapore VM is checked; then one more run with "switch_asia" moves it (docs/REGIONS_VPS.md explains this and the "two Asia hosts" way).
+- **HiveMQ/install.sh on Ubuntu 26.04 (x64 + arm64), tested for real** on every change: on the ubuntu-26.04 runners and in a plain ubuntu:26.04 container (new no-systemd mode). Fixed a fresh install stopping right after Java, builds mp_server from the local repo (the website source package lacks some third_party folders), firewall problems only warn, and a failed step now prints its line.
+- **mp-probe.py:** checks any region server for real (game query round trip, MQTT login).
+
 ### MP 5.02.98 + login bot 5.02.98: the host leaves = you stay in the world offline, no "Your server" for other people's servers, Discord renames reach MP
 
 - **The host leaves = you keep playing offline, right where you are:** when you joined from the main menu (not Resume + join) and the host left, MP went back to its black Multiplayer loading screen (the neon loading screen) and then to the old neon server menu, not the main menu you started from. Now a server joined from the main menu that is lost (the host left, closed it, or the connection dropped) ends the Multiplayer load: you stay in the world with your HUD and controls, like after Resume + join. Open the MP menu to join another server. Only a Leave that you tap yourself still goes back to the server select.

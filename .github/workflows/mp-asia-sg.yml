@@ -1,0 +1,106 @@
+# MP 5.02.99: the Singapore Asia server on Ubuntu 26.04 LTS - one click.
+# Actions -> "MP Asia Singapore server" -> Run workflow. It picks the first cloud login it finds (free first):
+#   Oracle Cloud Always Free (ap-singapore-1, Ampere A1 2 OCPU / 12 GB arm64, $0)
+#       secrets OCI_USER OCI_TENANCY OCI_FINGERPRINT OCI_REGION OCI_KEY (account with HOME region ap-singapore-1)
+#   Vultr Singapore sgp, vc2-1c-2gb ($10/month)          secret VULTR_API_KEY
+#   Hetzner Singapore sin, cpx12 (EUR 15.99/month + VAT)  secret HCLOUD_TOKEN
+# creates (or reuses) the VM "mp-asia-sg", installs HiveMQ + the 24/7 server with HiveMQ/install.sh, points
+# DuckDNS (DUCKDNS_TOKEN: mpsamp-sg.duckdns.org; switch_asia=true also moves mpsamp.duckdns.org = the mod's
+# Asia region), then measures the real ping: UDP 1922 game query + MQTT login from the runner (US) and an
+# ICMP ping from real Philippine probes (globalping.io). Without a cloud secret it stops at once and lists
+# exactly what to add. Everything is in HiveMQ/providers/deploy-sg.sh (runs from a PC too).
+# Recommended secrets: MP_BRIDGE_PASS, MP_ADMIN_PASS (same as the other regions), DUCKDNS_TOKEN, VPS_SSH_KEY.
+name: MP Asia Singapore server
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: "Cloud (auto = Oracle free, else Vultr, else Hetzner - whichever secret exists)"
+        type: choice
+        options: [auto, oracle, vultr, hetzner]
+        default: auto
+      plan:
+        description: "Plan override (empty = vc2-1c-2gb on Vultr, cpx12 on Hetzner; Oracle = A1 2 OCPU / 12 GB)"
+        default: ""
+      duckdns_name:
+        description: "DuckDNS name for the VM (NAME.duckdns.org, empty = none)"
+        default: "mpsamp-sg"
+      switch_asia:
+        description: "Also point mpsamp.duckdns.org (the mod's Asia region) at the VM"
+        type: boolean
+        default: false
+      bridge:
+        description: "Run MpBridge (server lists of all regions) on the VM - only ONE server of the network may"
+        type: boolean
+        default: false
+      oracle_minutes:
+        description: "Oracle: minutes to keep asking for free Ampere capacity"
+        default: "50"
+  push:   # only the no-secret self-test below (never creates a VM)
+    branches: [sg-cloud]
+    paths: [".github/workflows/mp-asia-sg.yml", "HiveMQ/providers/deploy-sg.sh"]
+concurrency:
+  group: mp-asia-sg
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  selftest:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: HiveMQ
+      - name: Without a cloud secret the run stops at once and lists the secrets
+        run: |
+          set +e
+          env -u VULTR_API_KEY -u HCLOUD_TOKEN -u OCI_USER bash HiveMQ/providers/deploy-sg.sh 2> err.txt; rc=$?
+          cat err.txt
+          [ "$rc" = 2 ] && grep -q VULTR_API_KEY err.txt && grep -q HCLOUD_TOKEN err.txt && grep -q OCI_TENANCY err.txt && grep -q ap-singapore-1 err.txt
+          [ $? = 0 ] || { echo "::error::deploy-sg.sh did not stop with the secret list (rc $rc)"; exit 1; }
+          echo "no-secret check ok (exit $rc)"
+          bash -n HiveMQ/providers/deploy-sg.sh
+  sg:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PROVIDER: ${{ inputs.provider }}
+      PLAN: ${{ inputs.plan }}
+      DUCK_NAME: ${{ inputs.duckdns_name }}
+      SWITCH_ASIA: ${{ inputs.switch_asia && '1' || '0' }}
+      RUN_BRIDGE: ${{ inputs.bridge && '1' || '0' }}
+      ORACLE_MINUTES: ${{ inputs.oracle_minutes }}
+      UBUNTU: "26.04"
+      VULTR_API_KEY: ${{ secrets.VULTR_API_KEY }}
+      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+      OCI_USER: ${{ secrets.OCI_USER }}
+      OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+      OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+      OCI_REGION: ${{ secrets.OCI_REGION }}
+      OCI_KEY: ${{ secrets.OCI_KEY }}
+      DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+      MP_BRIDGE_PASS: ${{ secrets.MP_BRIDGE_PASS }}
+      MP_ADMIN_PASS: ${{ secrets.MP_ADMIN_PASS }}
+      MP_EMAIL: ${{ vars.MP_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            HiveMQ
+            server
+            src/net
+            third_party/mbedtls
+            third_party/pawn-amx
+            third_party/sqlite
+            third_party/puff
+            third_party/unrar
+            third_party/omp-raknet
+            docs/regions.txt
+          sparse-checkout-cone-mode: false
+      - name: Which cloud login is there
+        run: bash HiveMQ/providers/deploy-sg.sh --check
+      - name: Create the Singapore VM, install, DuckDNS, measure the ping
+        run: bash HiveMQ/providers/deploy-sg.sh
