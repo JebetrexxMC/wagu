@@ -214,12 +214,20 @@ class Oracle:
         return sub.id
 
     # ------------------------------------------------------------ image
-    def image(self):
-        for ver in ("24.04", "22.04"):
+    def image(self, want="26.04"):
+        # 5.02.99: Ubuntu 26.04 LTS first (MP_UBUNTU / --ubuntu), then 24.04, then 22.04. Oracle's platform image
+        # list (docs.oracle.com/en-us/iaas/images) had no 26.04 family yet in Dec 2026: then 24.04 is used and
+        # said so (install.sh runs the same on both).
+        order = [want] + [v for v in ("26.04", "24.04", "22.04") if v != want]
+        for ver in order:
             imgs = self.cmp.list_images(self.tenancy, operating_system="Canonical Ubuntu", operating_system_version=ver,
                                         shape=SHAPE, sort_by="TIMECREATED", sort_order="DESC").data
+            # Arm (A1): the full Ubuntu image, not Minimal (Oracle docs: "For Arm-based shapes, use the Ubuntu image")
+            imgs = [i for i in imgs if "minimal" not in (i.display_name or "").lower()] or imgs
             imgs = [i for i in imgs if "aarch64" in (i.display_name or "") or "arm" in (i.display_name or "").lower()] or imgs
             if imgs:
+                if ver != want:
+                    warn("Oracle has no Ubuntu %s image for %s in this region yet - falling back to Ubuntu %s" % (want, SHAPE, ver))
                 return imgs[0]
         die("no Ubuntu arm64 image found for %s in this region" % SHAPE)
 
@@ -315,14 +323,21 @@ def cmd_status(o, args):
 
 def cmd_claim(o, args):
     reg = cmd_check(o, args)
-    name = "%s-%s" % (PREFIX, reg)
+    if args.want_home:   # 5.02.99: Always Free = home region only, e.g. ap-singapore-1 for the Singapore server
+        home = o.home_region() or ""
+        if home != args.want_home:
+            die("this Oracle account's home region is %s, not %s: Always Free servers only run in the home region "
+                "(it is picked once, at sign-up). Make the account with home region %s, or use VULTR_API_KEY / HCLOUD_TOKEN."
+                % (home or "?", args.want_home, args.want_home), 4)
+    name = args.name or "%s-%s" % (PREFIX, reg)
     for i in o.instances():
         if i.display_name == name:
             ip = o.public_ip(i) if i.lifecycle_state == "RUNNING" else None
             say("%s already exists (%s) %s" % (name, i.lifecycle_state, ip or ""))
             if ip:
-                duck_update(reg, ip)
-                github_output(ip=ip, region=reg, created="false")
+                if not args.no_duck:
+                    duck_update(reg, ip)
+                github_output(ip=ip, region=reg, created="false", name=name)
             return 0
     ocpus = float(os.environ.get("MP_OCPUS", args.ocpus))
     mem = float(os.environ.get("MP_MEMORY_GB", args.memory))
@@ -330,8 +345,9 @@ def cmd_claim(o, args):
     if used_oc + ocpus > 2 or used_mem + mem > 12:
         die("not enough free A1 left (%g OCPU / %g GB used): delete the old A1 server or lower MP_OCPUS / MP_MEMORY_GB"
             % (used_oc, used_mem), 3)
-    img = o.image()
+    img = o.image(args.ubuntu)
     say("image: %s" % img.display_name)
+    github_output(image=img.display_name)
     say("server: %s %g OCPU / %g GB, %d GB disk, public IP, then vps-setup.sh %s" % (SHAPE, ocpus, mem, args.disk, reg))
     if args.dry_run:
         o.network(dry=True)
@@ -339,7 +355,8 @@ def cmd_claim(o, args):
         return 0
     subnet = o.network()
     m = o.oci.core.models
-    meta = {"user_data": base64.b64encode(user_data(reg).encode()).decode()}
+    ud = open(args.user_data).read() if args.user_data else user_data(reg)   # 5.02.99: the workflow's own cloud-init
+    meta = {"user_data": base64.b64encode(ud.encode()).decode()}
     ssh = os.environ.get("SSH_PUBLIC_KEY", "").strip()
     if not ssh and os.path.exists(os.path.expanduser("~/.ssh/id_ed25519.pub")):
         ssh = open(os.path.expanduser("~/.ssh/id_ed25519.pub")).read().strip()
@@ -387,12 +404,12 @@ def cmd_claim(o, args):
                     break
                 time.sleep(10)
             say("RUNNING - public IP %s" % ip)
-            if ip:
+            if ip and not args.no_duck:
                 duck_update(reg, ip)
             say("it installs HiveMQ + the servers by itself now (about 10-15 min). Log on the server: /root/mp-oracle-boot.log")
             notify("MP Oracle: %s server is up - IP %s (%s.duckdns.org). Installing HiveMQ + Mega Vil now, about 15 min."
                    % (reg.upper(), ip, DUCK[reg]))
-            github_output(ip=ip or "", region=reg, created="true")
+            github_output(ip=ip or "", region=reg, created="true", name=name)
             return 0
         if end and time.time() + wait > end:
             say("no capacity yet after %d tries - the next run tries again" % tries)
@@ -411,6 +428,12 @@ def main():
     ap.add_argument("--wait", type=int, default=60, help="seconds between rounds (do not go below 30)")
     ap.add_argument("--minutes", type=int, default=0, help="stop after N minutes (0 = forever)")
     ap.add_argument("--dry-run", action="store_true")
+    # 5.02.99 (MP Asia Singapore workflow)
+    ap.add_argument("--ubuntu", default=os.environ.get("MP_UBUNTU", "26.04"), help="Ubuntu version wanted (falls back to 24.04)")
+    ap.add_argument("--name", default="", help="server name (default mp-<region>)")
+    ap.add_argument("--user-data", default=os.environ.get("MP_USER_DATA_FILE", ""), help="cloud-init file instead of the built-in one")
+    ap.add_argument("--no-duck", action="store_true", help="do not point the region's DuckDNS name at the new server")
+    ap.add_argument("--want-home", default="", help="stop unless the account's home region is this (e.g. ap-singapore-1)")
     args = ap.parse_args()
     args.wait = max(30, args.wait)
     o = Oracle(load_config())

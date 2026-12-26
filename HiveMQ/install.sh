@@ -7,7 +7,7 @@
 # The first run creates /etc/mp-hivemq/mp.env with the shared logins. Copy that file to the
 # other servers (same passwords everywhere), then run install.sh there with their region.
 #
-# What it installs (Ubuntu 22.04/24.04 or Debian 12, x86_64 or arm64):
+# What it installs (Ubuntu 22.04/24.04/26.04 LTS or Debian 12, x86_64 or arm64):
 #   - Java 21 (your OpenJDK 21 from the wagu release on x86_64, Eclipse Temurin 21 on arm64)
 #   - HiveMQ Community Edition 2026.5 (free, no connection limit) + File RBAC extension (logins + topic rules)
 #   - mp_server: the region's "MP LAN Server" (default server), always online
@@ -19,6 +19,9 @@
 #   - 3.37 VPS: low-latency tuning (XDP game-port filter, conntrack bypass, NIC / CPU / THP tuning),
 #     cache + log trim timer, and NO broker / server restart on an update unless something really changed
 #     (players stay connected). The kit now lives in the wagu repo (HiveMQ/ folder) - one repo for everything.
+#   - 5.02.99: Ubuntu 26.04 LTS tested (Rust coreutils, sudo-rs, Python 3.14, iptables-nft / ufw), and
+#     MP_LOCAL_SRC=<wagu checkout> builds mp_server from a local copy (GitHub workflows push their own).
+#     Without systemd (a plain container) the services are started by install.sh itself (MP_NO_SYSTEMD=1).
 set -euo pipefail
 
 # 3.25: HiveMQ CE comes from our own fork first (JebetrexxMC/hivemq-community-edition, Apache 2.0,
@@ -55,20 +58,78 @@ rand() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "${1:-24}" || true; }
 # 3.37 VPS: fast clone of only the folders we need from wagu (the repo has big release zips)
 #   wagu_clone DEST folder...   (falls back to a normal shallow clone on old git)
 SITE_URL="${MP_SITE_URL:-https://mpsamp-open.github.io}"   # 4.12.7: wagu is private, the website serves the public files
+# 5.02.99: everything server/Makefile needs (mp_server links pawn-amx, sqlite, puff, unrar and open.mp's RakNet too:
+# a copy with only mbedtls - like the website's mp-server-src.tar.gz of 5.02.98 - stopped the install at "make")
+SERVER_SRC_DIRS="server src/net third_party/mbedtls third_party/pawn-amx third_party/sqlite third_party/puff third_party/unrar third_party/omp-raknet"
+src_complete() { local d=$1 x; for x in $SERVER_SRC_DIRS; do [ -d "$d/$x" ] || { echo "$x"; return 1; }; done; return 0; }
 wagu_clone() {
-    local d=$1; shift; rm -rf "$d"
-    # server/ + src/net + third_party/mbedtls = downloads/mp-server-src.tar.gz on the website
-    if [ "$*" = "server src/net third_party/mbedtls" ] && mkdir -p "$d" \
-       && curl -fsSL --retry 3 "$SITE_URL/downloads/mp-server-src.tar.gz" | tar -xz -C "$d"; then return 0; fi
+    local d=$1; shift; rm -rf "$d"; local miss
+    # 5.02.99: a local wagu checkout first (MP_LOCAL_SRC=/path: the GitHub workflows copy theirs to the server)
+    if [ "$*" = "$SERVER_SRC_DIRS" ] && [ -n "${MP_LOCAL_SRC:-}" ] && src_complete "$MP_LOCAL_SRC" >/dev/null; then
+        mkdir -p "$d"; for x in $SERVER_SRC_DIRS; do mkdir -p "$d/$(dirname "$x")"; cp -a "$MP_LOCAL_SRC/$x" "$d/$x"; done
+        rm -rf "$d/server/obj" "$d/server/mp_server"; say "server source: local copy $MP_LOCAL_SRC"; return 0
+    fi
+    # server/ + src/net + third_party = downloads/mp-server-src.tar.gz on the website
+    if [ "$*" = "$SERVER_SRC_DIRS" ] && mkdir -p "$d" \
+       && curl -fsSL --retry 3 "$SITE_URL/downloads/mp-server-src.tar.gz" | tar -xz -C "$d"; then
+        if miss=$(src_complete "$d"); then return 0; fi
+        warn "the website's mp-server-src.tar.gz has no $miss (needed by server/Makefile): trying git"
+    fi
     rm -rf "$d"
     if git clone -q --depth 1 --filter=blob:none --sparse "$MOD_REPO" "$d" </dev/null 2>/dev/null \
        && git -C "$d" sparse-checkout set "$@" </dev/null 2>/dev/null; then return 0; fi
-    rm -rf "$d"; git clone -q --depth 1 "$MOD_REPO" "$d" </dev/null
+    rm -rf "$d"; git clone -q --depth 1 "$MOD_REPO" "$d" </dev/null \
+        || die "could not get the mp_server source (wagu is private): run with MP_LOCAL_SRC=<a wagu checkout with $SERVER_SRC_DIRS>"
 }
 sum() { cat "$@" 2>/dev/null | sha256sum | cut -c1-16; }   # content hash of files (missing = empty)
 CHANGED=" "   # services whose files changed in this run (only those are restarted)
 
 [ "$(id -u)" = 0 ] || die "run as root: sudo ./install.sh --region Asia"
+
+# ---------------------------------------------------------------- 5.02.99: no systemd (container)
+# A plain Docker / CI container has no systemd as PID 1: every "systemctl" below then goes to this small
+# stand-in, which starts the unit's ExecStart (User, WorkingDirectory, Environment) in the background
+# (logs: /var/log/mp/<unit>.log). Timers and MP_NOSD_SKIP units (default: the XDP filter) are left out.
+if [ "${MP_NO_SYSTEMD:-}" = 1 ] || { [ -z "${MP_NO_SYSTEMD:-}" ] && [ ! -d /run/systemd/system ]; }; then
+    MP_NO_SYSTEMD=1
+    printf '\033[1;33m[mp]\033[0m %s\n' "no systemd here (container?): install.sh starts the services itself, logs in /var/log/mp/"
+    NOSD_RUN=/run/mp-nosd; mkdir -p "$NOSD_RUN" /var/log/mp
+    nosd_pid() { local p; p=$(cat "$NOSD_RUN/$1.pid" 2>/dev/null) && [ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo "$p"; }
+    nosd_stop() { local p; p=$(nosd_pid "$1") || return 0; kill -- "-$p" 2>/dev/null || kill "$p" 2>/dev/null || true; sleep 1; rm -f "$NOSD_RUN/$1.pid"; }
+    nosd_start() {
+        local u=${1%.service} f; f=/etc/systemd/system/$u.service
+        case "$1" in *.timer) return 0;; esac
+        case " ${MP_NOSD_SKIP:-mp-xdp} " in *" $u "*) return 0;; esac
+        [ -f "$f" ] || return 0
+        nosd_pid "$u" >/dev/null && return 0
+        local user wd exe; local -a envs=()
+        user=$(sed -n 's/^User=//p' "$f" | tail -1); wd=$(sed -n 's/^WorkingDirectory=//p' "$f" | tail -1)
+        exe=$(sed -n 's/^ExecStart=-\{0,1\}//p' "$f" | tail -1)
+        while IFS= read -r l; do l=${l#Environment=}; l=${l#\"}; l=${l%\"}; envs+=("$l"); done < <(grep '^Environment=' "$f")
+        [ -n "$exe" ] || return 0
+        if [ "$(sed -n 's/^Type=//p' "$f" | tail -1)" = oneshot ]; then
+            (cd "${wd:-/}" && env "${envs[@]}" bash -c "$exe") >> "/var/log/mp/$u.log" 2>&1 || true; return 0
+        fi
+        local -a as=(); [ -n "$user" ] && [ "$user" != root ] && as=(runuser -u "$user" --)
+        ( cd "${wd:-/}" && exec setsid "${as[@]}" env "${envs[@]}" bash -c "exec $exe" ) >> "/var/log/mp/$u.log" 2>&1 < /dev/null &
+        echo $! > "$NOSD_RUN/$u.pid"
+    }
+    systemctl() {
+        local a=() x now=0 q=0; for x in "$@"; do case "$x" in --now) now=1;; --quiet|-q) q=1;; --no-pager|--lines=*|-*) ;; *) a+=("$x");; esac; done
+        local cmd=${a[0]:-}; local -a units=("${a[@]:1}")
+        case "$cmd" in
+            daemon-reload|reset-failed|mask|unmask) return 0;;
+            enable) [ "$now" = 1 ] && for x in "${units[@]}"; do nosd_start "$x"; done; return 0;;
+            disable|stop) [ "$cmd" = stop ] || [ "$now" = 1 ] || return 0; for x in "${units[@]}"; do nosd_stop "${x%.service}"; done; return 0;;
+            start) for x in "${units[@]}"; do nosd_start "$x"; done; return 0;;
+            restart|try-restart|reload-or-restart) for x in "${units[@]}"; do nosd_stop "${x%.service}"; nosd_start "$x"; done; return 0;;
+            is-active) for x in "${units[@]}"; do nosd_pid "${x%.service}" >/dev/null || { [ "$q" = 1 ] || echo inactive; return 3; }; done; [ "$q" = 1 ] || echo active; return 0;;
+            is-enabled) return 0;;
+            status) for x in "${units[@]}"; do if nosd_pid "${x%.service}" >/dev/null; then echo "● $x - Active: active (running, no systemd)"; else echo "● $x - Active: inactive"; fi; done; return 0;;
+            *) return 0;;
+        esac
+    }
+fi
 
 # ---------------------------------------------------------------- arguments
 ARG_REGION=""; ARG_DOMAIN=""; ARG_EMAIL=""; ARG_BRIDGE=""; ARG_NOSERVER=""
@@ -100,6 +161,9 @@ HOST_ASIA=
 HOST_EUROPE=
 HOST_NA=
 HOST_OCEANIA=
+# 5.02.99: extra brokers for the bridge, space separated NAME=HOST (e.g. a 2nd Asia server in Singapore:
+# EXTRA_BROKERS="Asia-SG=mpsamp-sg.duckdns.org"). Only used where RUN_BRIDGE=1, same BRIDGE_PASS everywhere
+EXTRA_BROKERS=
 
 # mod login (ships inside regions.txt, not secret - the topic rules protect it)
 MP_USER=mp
@@ -189,6 +253,13 @@ say "region $REGION${DOMAIN:+, domain $DOMAIN}"
 
 # ---------------------------------------------------------------- system check
 ARCH="$(uname -m)"
+# 5.02.99: which OS (Ubuntu 26.04 LTS: Rust coreutils + sudo-rs + Python 3.14 - all work with this script)
+OS_ID=""; OS_VER=""; [ -r /etc/os-release ] && { OS_ID=$(. /etc/os-release; echo "${ID:-}"); OS_VER=$(. /etc/os-release; echo "${VERSION_ID:-}"); }
+say "OS: ${OS_ID:-?} ${OS_VER:-?}"
+case "$OS_ID:$OS_VER" in
+    ubuntu:22.04|ubuntu:24.04|ubuntu:26.04|debian:12|debian:13) ;;
+    *) warn "not tested on ${OS_ID:-this OS} ${OS_VER:-} (Ubuntu 22.04 / 24.04 / 26.04 LTS or Debian 12 are): trying anyway";;
+esac
 CPUS="$(nproc)"; RAM_MB="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
 say "machine: $ARCH, $CPUS vCPU, $RAM_MB MB RAM"
 [ "$CPUS" -lt 4 ] && warn "HiveMQ recommends 4 vCPUs (you have $CPUS). It runs, but keep the player count lower."
@@ -200,8 +271,9 @@ say "machine: $ARCH, $CPUS vCPU, $RAM_MB MB RAM"
 export DEBIAN_FRONTEND=noninteractive
 say "installing packages"
 apt-get update -qq
-apt-get install -y -qq curl ca-certificates unzip tar openssl ufw git make g++ python3 ethtool iptables >/dev/null
-[ -n "${DOMAIN:-}" ] && apt-get install -y -qq certbot >/dev/null
+# 5.02.99: + iproute2 / procps / util-linux (ip, sysctl, runuser: not in every minimal 26.04 image) + gcc
+apt-get install -y -qq curl ca-certificates unzip tar openssl ufw git make gcc g++ python3 ethtool iptables iproute2 procps util-linux >/dev/null
+if [ -n "${DOMAIN:-}" ]; then apt-get install -y -qq certbot >/dev/null; fi
 
 id mp >/dev/null 2>&1 || useradd --system --home "$BASE" --shell /usr/sbin/nologin mp
 mkdir -p "$BASE"
@@ -368,7 +440,7 @@ say "Java heap: -Xms$JVM_XMS -Xmx$JVM_XMX"
 SV="$BASE/server"
 if [ "${RUN_SERVER:-1}" = 1 ]; then
     say "building mp_server (the region's 24/7 default server)"
-    wagu_clone "$BASE/src" server src/net third_party/mbedtls   # 3.37 VPS: only the server source (fast)
+    wagu_clone "$BASE/src" $SERVER_SRC_DIRS   # 3.37 VPS: only the server source (fast); 5.02.99: + all its third_party
     make -s -C "$BASE/src/server" -j"$CPUS" >/dev/null
     [ "$(sum "$BASE/src/server/mp_server")" != "$(sum "$SV/mp_server")" ] && SERVER_BIN_CHANGED=1
     # 3.21: replace the binary with cp + mv. A plain cp onto the running mp_server fails with "Text file
@@ -417,6 +489,12 @@ if [ "$RUN_MPBRIDGE" = 1 ]; then
             [ "${RUN_BRIDGE:-0}" = 1 ] || [ "$r" = "$REGION" ] || h=   # mirror only: just this VPS's broker
             [ -n "$h" ] && echo "$r = mqtt://bridge:$BRIDGE_PASS@$h:1883"
         done
+        # 5.02.99: more brokers of one region (e.g. Asia-SG = the Singapore VM next to the Asia host)
+        if [ "${RUN_BRIDGE:-0}" = 1 ]; then
+            for x in ${EXTRA_BROKERS:-}; do
+                n="${x%%=*}"; h="${x#*=}"; [ -n "$n" ] && [ -n "$h" ] && [ "$n" != "$x" ] && echo "$n = mqtt://bridge:$BRIDGE_PASS@$h:1883"
+            done
+        fi
         echo "expire = 45"
         # 3.34: game branch (phones stay on the nearest region, the game crosses regions VPS to VPS)
         echo "branch = ${GAME_BRANCH:-on}"
@@ -550,27 +628,31 @@ sysctl -q --system || true
 systemctl enable mp-net-tune.service >/dev/null 2>&1 || true
 systemctl restart mp-net-tune.service 2>/dev/null || true
 say "firewall: SSH, MQTT 1883, WebSocket 8000${DOMAIN:+, TLS 8883/8884}, game UDP ${SERVER_PORT:-1922} + 1930 (Brief Case War) + 1931 (MW3) + 1932 (Mega Vil RP)"
-ufw allow OpenSSH >/dev/null 2>&1 || ufw allow 22/tcp >/dev/null
-ufw allow 1883/tcp >/dev/null; ufw allow 8000/tcp >/dev/null
-[ -n "${DOMAIN:-}" ] && { ufw allow 8883/tcp >/dev/null; ufw allow 8884/tcp >/dev/null; }
-if [ "${CONSOLE:-1}" = 1 ] && { [ -n "${DOMAIN:-}" ] || [ "${CONSOLE_INSECURE:-0}" = 1 ]; }; then ufw allow 7681/tcp >/dev/null; fi
-ufw allow "${SERVER_PORT:-1922}"/udp >/dev/null
-ufw allow 1930/udp >/dev/null   # 3.04: Brief Case War
-ufw allow 1931/udp >/dev/null   # 3.23: Modern Warfare 3
-ufw allow 1932/udp >/dev/null   # 3.25: Mega Vil Futuristic
+# 5.02.99: ufw on Ubuntu 26.04 = iptables-nft (nftables) underneath; a ufw that can't work (container without
+# netfilter, UFW=0 in mp.env) only warns - it never stops the install (the cloud firewall still protects)
+UFW_OK=1; [ "${UFW:-1}" = 1 ] || UFW_OK=0
+fw() { [ "$UFW_OK" = 1 ] || return 0; ufw "$@" >/dev/null 2>&1 || { warn "ufw $* failed - firewall left as it is (open the ports in the cloud firewall)"; UFW_OK=0; }; }
+ufw allow OpenSSH >/dev/null 2>&1 || fw allow 22/tcp
+fw allow 1883/tcp; fw allow 8000/tcp
+if [ -n "${DOMAIN:-}" ]; then fw allow 8883/tcp; fw allow 8884/tcp; fi
+if [ "${CONSOLE:-1}" = 1 ] && { [ -n "${DOMAIN:-}" ] || [ "${CONSOLE_INSECURE:-0}" = 1 ]; }; then fw allow 7681/tcp; fi
+fw allow "${SERVER_PORT:-1922}"/udp
+fw allow 1930/udp   # 3.04: Brief Case War
+fw allow 1931/udp   # 3.23: Modern Warfare 3
+fw allow 1932/udp   # 3.25: Mega Vil Futuristic
 ufw deny 9010/tcp >/dev/null 2>&1 || true    # JMX (also switched off in the service)
 # 4.05.8: latency test server (sockperf) - UDP + TCP 11111. NETTEST=0 in mp.env leaves it off.
 if [ "${NETTEST:-1}" = 1 ]; then
     if apt-get install -y -qq sockperf >/dev/null 2>&1; then
         cp "$SRC_DIR/systemd/mp-sockperf.service" /etc/systemd/system/mp-sockperf.service
         systemctl daemon-reload; systemctl enable --now mp-sockperf.service >/dev/null 2>&1 || true
-        ufw allow 11111/udp >/dev/null; ufw allow 11111/tcp >/dev/null
+        fw allow 11111/udp; fw allow 11111/tcp
         say "latency test: sockperf ping-pong -i <this host> -p 11111 (UDP) / --tcp"
     else
         say "sockperf not in this distro's packages - latency test server skipped"
     fi
 fi
-ufw --force enable >/dev/null
+fw --force enable
 
 # ---------------------------------------------------------------- done
 sleep 6

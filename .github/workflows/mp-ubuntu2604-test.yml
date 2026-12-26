@@ -1,0 +1,94 @@
+# MP 5.02.99: HiveMQ/install.sh on Ubuntu 26.04 LTS, tested for real.
+#   systemd:   the ubuntu-26.04 runners (x64 + arm64 = the Oracle Ampere A1 CPU) run install.sh like a VPS
+#   container: a plain ubuntu:26.04 docker container (no systemd: install.sh's no-systemd mode)
+# Both check that the 24/7 mp_server answers on UDP 1922 and HiveMQ accepts the mp login on TCP 1883.
+name: MP Ubuntu 26.04 install test
+on:
+  workflow_dispatch:
+  push:
+    branches: [sg-cloud]
+    paths:
+      - "HiveMQ/**"
+      - "server/**"
+      - ".github/workflows/mp-ubuntu2604-test.yml"
+permissions:
+  contents: read
+concurrency:
+  group: mp-ubuntu2604-test-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SPARSE: |
+    HiveMQ
+    server
+    src/net
+    third_party/mbedtls
+    third_party/pawn-amx
+    third_party/sqlite
+    third_party/puff
+    third_party/unrar
+    third_party/omp-raknet
+    docs/regions.txt
+jobs:
+  systemd:
+    name: install.sh on ${{ matrix.os }} (systemd)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ${{ env.SPARSE }}
+          sparse-checkout-cone-mode: false
+      - name: OS
+        run: cat /etc/os-release | head -4; uname -m; python3 --version; nproc; free -m
+      - name: Run HiveMQ/install.sh --region Asia
+        run: sudo env MP_LOCAL_SRC="$GITHUB_WORKSPACE" OMP247=0 bash HiveMQ/install.sh --region Asia
+      - name: mp_server on UDP 1922 + HiveMQ on TCP 1883
+        run: |
+          PASS=$(sudo sh -c '. /etc/mp-hivemq/mp.env; printf %s "$MP_PASS"'); echo "::add-mask::$PASS"
+          ok=0
+          for i in $(seq 1 36); do
+            if python3 HiveMQ/tools/mp-probe.py mqtt 127.0.0.1 1883 --user mp --pass "$PASS" && \
+               python3 HiveMQ/tools/mp-probe.py udp 127.0.0.1 1922 -n 3 --min-ok 1; then ok=1; break; fi
+            sleep 5
+          done
+          systemctl --no-pager --type=service | grep -E 'mp-|hivemq' || true
+          python3 HiveMQ/tools/mp-probe.py udp 127.0.0.1 1922 -n 10 | tee probe.txt
+          { echo "### ${{ matrix.os }} ($(uname -m)): install.sh"; echo '```'; grep PRETTY /etc/os-release; cat probe.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$ok" = 1 ]
+      - name: Logs
+        if: always()
+        run: |
+          sudo journalctl --no-pager -n 80 -u hivemq || true
+          sudo journalctl --no-pager -n 80 -u mp-server || true
+          sudo ss -lntup | grep -E '1883|1922|8000' || true
+
+  container:
+    name: install.sh in ubuntu:26.04 container (no systemd)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ${{ env.SPARSE }}
+          sparse-checkout-cone-mode: false
+      - name: Run install.sh + probes inside ubuntu:26.04
+        run: |
+          docker run --rm --privileged -v "$PWD:/w" -w /w ubuntu:26.04 bash -c '
+            set -e
+            grep PRETTY /etc/os-release
+            OMP247=0 MP_LOCAL_SRC=/w bash HiveMQ/install.sh --region Asia
+            . /etc/mp-hivemq/mp.env
+            ok=0
+            for i in $(seq 1 36); do
+              if python3 HiveMQ/tools/mp-probe.py mqtt 127.0.0.1 1883 --user mp --pass "$MP_PASS" && \
+                 python3 HiveMQ/tools/mp-probe.py udp 127.0.0.1 1922 -n 3 --min-ok 1; then ok=1; break; fi
+              sleep 5
+            done
+            python3 HiveMQ/tools/mp-probe.py udp 127.0.0.1 1922 -n 10 | tee /w/probe.txt || true
+            if [ "$ok" != 1 ]; then for f in /var/log/mp/*.log; do echo "== $f"; tail -60 "$f"; done; exit 1; fi
+          '
+          { echo "### ubuntu:26.04 container (no systemd): install.sh"; echo '```'; cat probe.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
