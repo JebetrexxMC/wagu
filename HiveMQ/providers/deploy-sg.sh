@@ -90,7 +90,7 @@ runcmd:
 EOF
 
 # ------------------------------------------------------------------ create (or reuse) the VM
-IP=""; SSH_USER=root; IMAGE=""
+SSH_USER_IN="${SSH_USER:-root}"; IP=""; SSH_USER=root; IMAGE=""
 vultr() { local m=$1 p=$2; shift 2; curl -fsS -X "$m" -H "Authorization: Bearer $VULTR_API_KEY" -H "Content-Type: application/json" "https://api.vultr.com/v2$p" "$@"; }
 hcloud() { local m=$1 p=$2; shift 2; curl -fsS -X "$m" -H "Authorization: Bearer $HCLOUD_TOKEN" -H "Content-Type: application/json" "https://api.hetzner.cloud/v1$p" "$@"; }
 case "$PROVIDER" in
@@ -158,7 +158,7 @@ oracle)
         die "Oracle: no capacity yet in ap-singapore-1 - run the workflow again later (Always Free A1 is often full)" 3
     fi;;
 ssh)
-    IP="$SG_IP"; SSH_USER="${SSH_USER:-root}"; IMAGE="(your VM)";;
+    IP="$SG_IP"; SSH_USER="$SSH_USER_IN"; IMAGE="(your VM)";;
 esac
 [ -n "$IP" ] || die "the VM has no public IPv4 yet"
 say "VM $SG_NAME: $IP ($PROVIDER, ${IMAGE:-image already chosen})"
