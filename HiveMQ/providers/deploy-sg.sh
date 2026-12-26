@@ -167,11 +167,11 @@ out ip "$IP"; out image "$IMAGE"
 # ------------------------------------------------------------------ SSH in, wait for cloud-init
 SSHO=(-i "$KEY" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ServerAliveInterval=30 -o ConnectTimeout=15)
 ok=""
-for i in $(seq 1 60); do
+for i in $(seq 1 "${SSH_TRIES:-60}"); do
     for u in "$SSH_USER" root ubuntu; do ssh "${SSHO[@]}" -p "${SSH_PORT:-22}" "$u@$IP" true 2>/dev/null && { SSH_USER=$u; ok=1; break 2; }; done
     sleep 10
 done
-[ -n "$ok" ] || die "cannot SSH to $IP (a reused VM made with another key? add the VPS_SSH_KEY secret it was made with)"
+[ -n "$ok" ] || { ssh "${SSHO[@]}" -p "${SSH_PORT:-22}" -o LogLevel=INFO "$SSH_USER@$IP" true || true; die "cannot SSH to $IP (a reused VM made with another key? add the VPS_SSH_KEY secret it was made with)"; }
 S() { ssh "${SSHO[@]}" -p "${SSH_PORT:-22}" "$SSH_USER@$IP" "$@"; }
 SUDO=""; [ "$SSH_USER" = root ] || SUDO="sudo"
 say "SSH ok as $SSH_USER; waiting for cloud-init"
@@ -201,7 +201,7 @@ cat "$ENVF" | S "cat > /tmp/mp.env.new"
 ARGS="--region Asia"; [ -n "$DOMAIN" ] && ARGS="$ARGS --domain $DOMAIN --email ${MP_EMAIL:-admin@$DOMAIN}"
 [ "$RUN_BRIDGE" = 1 ] && ARGS="$ARGS --bridge"
 S "$SUDO bash -s" <<EOF
-set -e
+set -eo pipefail
 rm -rf /opt/mp-kit && mkdir -p /opt/mp-kit && tar xzf /tmp/mp-kit.tgz -C /opt/mp-kit && rm -f /tmp/mp-kit.tgz
 install -d -m 700 /etc/mp-hivemq
 if [ ! -f /etc/mp-hivemq/mp.env ]; then mv /tmp/mp.env.new /etc/mp-hivemq/mp.env; else rm -f /tmp/mp.env.new; fi

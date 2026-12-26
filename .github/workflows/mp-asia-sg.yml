@@ -92,9 +92,12 @@ jobs:
           sudo systemctl start ssh || sudo systemctl start sshd
           ssh-keygen -q -t ed25519 -N '' -f /tmp/k
           install -m 700 -d ~/.ssh; cat /tmp/k.pub >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys
+          chmod go-w ~ || true
+          sudo ss -lntp | grep ':22 ' || true
+          ssh -i /tmp/k -o StrictHostKeyChecking=no -o BatchMode=yes "$USER@127.0.0.1" 'echo ssh ok' || { sudo journalctl -u ssh -n 30 --no-pager; ls -ld ~ ~/.ssh; exit 1; }
       - name: deploy-sg.sh PROVIDER=ssh to 127.0.0.1
         run: |
-          export VPS_SSH_KEY="$(cat /tmp/k)" PROVIDER=ssh SG_IP=127.0.0.1 SSH_USER="$USER" DUCK_NAME= OMP247=0
+          export VPS_SSH_KEY="$(cat /tmp/k)" PROVIDER=ssh SG_IP=127.0.0.1 SSH_USER="$USER" DUCK_NAME= OMP247=0 SSH_TRIES=6
           bash HiveMQ/providers/deploy-sg.sh
   sg:
     if: github.event_name == 'workflow_dispatch'
