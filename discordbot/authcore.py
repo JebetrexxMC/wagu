@@ -509,6 +509,7 @@ class AuthCore:
         dead = "1" if (sess and re.fullmatch(r"[0-9a-f]{32}", sess) and user_lc is None) else ""
         if user_lc:
             a = self._account("user_lc", user_lc)
+            s["sess"] = tok                              # 5.02.98: for the Discord rename push
             self.db.execute("UPDATE devices SET last_seen=? WHERE dev=? AND user_lc=?", (t, dk, user_lc))
             self.db.commit()
             users = [x["user"] for x in self._accounts_of(a["discord_id"])]
@@ -530,6 +531,54 @@ class AuthCore:
                 ans["rid"] = "y"
                 out.append((sid, self.seal(s, ans)))
         return out
+
+    # ---------------------------------------------------------------- 5.02.98: Discord username changes
+    def discord_names(self):
+        """{discord_id: saved Discord username} of every Discord that has a game account."""
+        with self.lock:
+            rows = self.db.execute("SELECT discord_id, discord_name FROM accounts ORDER BY id").fetchall()
+        out = {}
+        for did, name in rows:
+            out.setdefault(str(did), name)
+        return out
+
+    def rename_discord(self, discord_id, new_name):
+        """The Discord account changed its username: every game account of it, the /gen waiting on a phone and the
+        live logins get the new name. -> (accounts renamed, old name, pushes for its online phones).
+        Pushes are op=sync answers with the phone's own saved login, so the game / Moquil profile shows the new
+        Discord name at once (nothing else changes on the phone)."""
+        did, name = str(discord_id), _clean(new_name, 40)
+        if not name:
+            return 0, "", []
+        with self.lock:
+            row = self.db.execute("SELECT discord_name FROM accounts WHERE discord_id=? AND discord_name<>? LIMIT 1",
+                                  (did, name)).fetchone()
+            n = self.db.execute("UPDATE accounts SET discord_name=? WHERE discord_id=? AND discord_name<>?",
+                                (name, did, name)).rowcount
+            self.db.execute("UPDATE pending SET discord_name=? WHERE discord_id=?", (name, did))
+            self.db.commit()
+            for s in self.sessions.values():
+                if s.get("vdiscord") == did:
+                    s["vname"] = name
+                    if s.get("vpush"):
+                        s["vpush"]["dname"] = name
+            if not n:
+                return 0, "", []
+            self.changed = _now()
+            mine = {a["user"].lower() for a in self._accounts_of(did)}
+            out = []
+            for sid, s in list(self.sessions.items()):
+                tok = s.get("sess", "")
+                if not s.get("dev") or not tok or s.get("seen", 0) < _now() - 3600:
+                    continue
+                row2 = self.db.execute("SELECT user_lc FROM remember WHERE tok=?", (self._tok_key(tok),)).fetchone()
+                if not row2 or row2[0] not in mine:
+                    continue
+                ans = self._sync_answer(s, tok)
+                if ans.get("ok"):
+                    ans["rid"] = "y"
+                    out.append((sid, self.seal(s, ans)))
+            return n, (row[0] if row else ""), out
 
     def _hash(self, password, salt, rounds):
         return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), rounds).hex()
@@ -575,6 +624,8 @@ class AuthCore:
         if not sess:                                     # old phone (no device id): 12 h in memory, like before
             sess = secrets.token_hex(16)
             self.logins[sess] = (a["user"].lower(), _now() + SESSION_TTL)
+        if s is not None:
+            s["sess"] = sess                             # 5.02.98: a Discord rename can push the new name to it
         out = {"ok": 1, "user": a["user"], "sess": sess}
         if re.fullmatch(r"[0-9a-f]{32}", chal or ""):
             out["ticket"], out["sig"] = self.sign_ticket(a["user"], a["discord_id"], chal, server)
@@ -777,6 +828,7 @@ class AuthCore:
             a = self._account("user_lc", v[0])
             if not a:
                 return {"ok": 0, "err": "Account not found", "relogin": 1}
+            s["sess"] = q.get("sess", "")                # 5.02.98: for the Discord rename push
             if op == "ticket":
                 if not re.fullmatch(r"[0-9a-f]{32}", q.get("chal", "")):
                     return {"ok": 0, "err": "bad challenge"}

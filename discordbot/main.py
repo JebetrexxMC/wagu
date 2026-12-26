@@ -19,6 +19,9 @@
   /changelog  - 4.13.20: (server managers) posts the mod release changelog (wagu docs/discord/changelog.md) with @everyone
   live feed   - 5.02.80: every MP player's join / leave / mission / chat on any server, posted in FEED_CHANNEL_ID
                 (default 1576192312126472323) through a bot-made webhook under the player's Discord username
+  rename sync - 5.02.98: a player changes their Discord username -> the name saved with their MP game accounts
+                follows (game / Moquil profile, live feed, /stats, /check). Instant with the Server Members intent
+                (Developer Portal > Bot), else on their next command and the NAME_SYNC_MINUTES sweep (default 60)
   /check      - 5.01.03: (only the CHECK_ROLE_ID role, default 1562343934590713937) every MP game account with its
                 Discord username: all, one member: or search: (MP name / Discord name / id); pages + CSV, only you see it
 
@@ -58,7 +61,7 @@ from ghstore import GhStore
 from livefeed import LiveFeed, TOPIC as FEED_TOPIC
 from lobbystat import LobbyStat, LOBBY_TOPIC
 
-VERSION = "5.02.97"
+VERSION = "5.02.98"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("mpbot")
 
@@ -168,6 +171,16 @@ intents = discord.Intents.default()
 NO_CONTENT_FLAG = os.path.join(DATA_DIR, "no_message_content")
 AUTO_REPLY = os.environ.get("AUTO_REPLY", "1").strip().lower() not in ("0", "off", "no", "false")
 intents.message_content = AUTO_REPLY and not os.path.exists(NO_CONTENT_FLAG)
+# 5.02.98: Server Members intent (privileged, Developer Portal > Bot > Privileged Gateway Intents): Discord then tells
+# the bot the moment a member changes their username, and the MP account follows at once. Off there -> the bot notes
+# it (DATA_DIR/no_members_intent) and starts without it; names are then synced on commands + the sweep below.
+NO_MEMBERS_FLAG = os.path.join(DATA_DIR, "no_members_intent")
+MEMBERS_INTENT = os.environ.get("MEMBERS_INTENT", "1").strip().lower() not in ("0", "off", "no", "false")
+intents.members = MEMBERS_INTENT and not os.path.exists(NO_MEMBERS_FLAG)
+try:
+    NAME_SYNC_MINUTES = max(10, int(os.environ.get("NAME_SYNC_MINUTES", "60") or 60))
+except ValueError:
+    NAME_SYNC_MINUTES = 60
 client = discord.Client(intents=intents)
 feed = LiveFeed(client, core)   # 5.02.80: MP live feed -> FEED_CHANNEL_ID (webhook)
 tree = app_commands.CommandTree(client)
@@ -1074,6 +1087,83 @@ async def _sync_guild(g):
         log.warning("sync %s: %s", g, e)
 
 
+# ------------------------------------------------------------------ 5.02.98: Discord username changes -> MP accounts
+NAME_STATS = {"renamed": 0, "last": 0, "sweep": 0}
+_seen_names = {}   # discord id -> the name we last saw (so the same name is not written again and again)
+
+
+def _dname(u):
+    """The Discord username exactly as /gen and /create save it."""
+    return str(u)
+
+
+async def sync_name(u, why=""):
+    """Saved Discord name of u's MP accounts != its username now -> rename them (and tell its online phones)."""
+    if u is None or getattr(u, "bot", False):
+        return 0
+    did, name = str(u.id), _dname(u)
+    if _seen_names.get(did) == name:
+        return 0
+    n, old, pushes = await asyncio.to_thread(core.rename_discord, did, name)
+    _seen_names[did] = name
+    if n:
+        _push_all(pushes)
+        NAME_STATS["renamed"] += n
+        NAME_STATS["last"] = int(time.time())
+        log.info("Discord rename %s: @%s -> @%s (%d MP account(s), %d phone(s) told%s)",
+                 did, old or "?", name, n, len(pushes), f", {why}" if why else "")
+    return n
+
+
+@client.event
+async def on_user_update(before, after):
+    if str(before) != str(after):
+        await sync_name(after, "user update")
+
+
+@client.event
+async def on_member_update(before, after):
+    if str(before) != str(after):
+        await sync_name(after, "member update")
+
+
+@client.event
+async def on_interaction(inter: discord.Interaction):
+    try:   # any command / button: the name is checked on the way (cheap: only when it changed)
+        await sync_name(inter.user, "command")
+    except Exception as e:
+        log.warning("name sync (command): %s", e)
+
+
+async def name_sync_loop():
+    """Every NAME_SYNC_MINUTES: every Discord that has an MP account, its username now vs the saved one."""
+    await asyncio.sleep(60)
+    while True:
+        try:
+            names = await asyncio.to_thread(core.discord_names)
+            for did, saved in names.items():
+                try:
+                    u = client.get_user(int(did))
+                    if u is None:
+                        await asyncio.sleep(1.0)   # REST: gentle on the rate limit
+                        u = await client.fetch_user(int(did))
+                except discord.NotFound:
+                    continue
+                except discord.HTTPException as e:
+                    log.warning("name sync: user %s: %s", did, e)
+                    await asyncio.sleep(5)
+                    continue
+                if _dname(u) != saved:
+                    _seen_names.pop(did, None)
+                    await sync_name(u, "sweep")
+                else:
+                    _seen_names[did] = saved
+            NAME_STATS["sweep"] = int(time.time())
+        except Exception as e:
+            log.warning("name sync sweep: %s", e)
+        await asyncio.sleep(NAME_SYNC_MINUTES * 60)
+
+
 @client.event
 async def on_ready():
     log.info("Logged in as %s, in %d server(s) - MP bot %s %s", client.user, len(client.guilds), VERSION, COMMIT)
@@ -1098,6 +1188,10 @@ async def on_ready():
         client._repush = asyncio.create_task(repush_loop())
     if not getattr(client, "_avatars", None):
         client._avatars = asyncio.create_task(avatar_loop())
+    if not getattr(client, "_names", None):
+        client._names = asyncio.create_task(name_sync_loop())   # 5.02.98
+    log.info("Discord rename sync: %s + every %d min", "instant (Server Members intent)" if intents.members
+             else "on commands (Server Members intent off)", NAME_SYNC_MINUTES)
     if AUTO_STATS["portal"] is None:
         try:   # is Message Content on in the Developer Portal?
             fl = (await client.application_info()).flags
@@ -1200,7 +1294,7 @@ async def beacon():
                 "accounts": await asyncio.to_thread(core.account_count), "brokers": bridge.connected(),
                 "ping": round(client.latency * 1000) if client.latency == client.latency else -1,
                 "started": STARTED, "ts": int(time.time()),
-                "content": bool(intents.message_content), "autoreply": AUTO_STATS, "py": platform.python_version(), "stream": STREAM_URL,
+                "content": bool(intents.message_content), "members": bool(intents.members), "renames": NAME_STATS, "autoreply": AUTO_STATS, "py": platform.python_version(), "stream": STREAM_URL,
                 # 5.02.82: the /status "Live feed" line (on / posted / last) for the feed check workflow
                 "feed": {"on": feed.on, "posted": feed.stats.get("posted", 0), "last": int(feed.stats.get("last") or 0),
                          "same": feed.stats.get("same", 0), "dropped": feed.stats.get("dropped", 0),
@@ -1228,6 +1322,20 @@ if __name__ == "__main__":
         log.error("Improper token: %s", why)
         time.sleep(3)
     except discord.PrivilegedIntentsRequired:
+        if intents.members:
+            # 5.02.98: Server Members is off in the Developer Portal: start again without it (renames then follow on
+            # the next command + the sweep). Delete DATA_DIR/no_members_intent after turning it on.
+            try:
+                with open(NO_MEMBERS_FLAG, "w") as f:
+                    f.write("Server Members intent is off in the Developer Portal\n")
+            except OSError:
+                pass
+            log.error("Server Members intent is off (Developer Portal > Bot > Privileged Gateway Intents): "
+                      "restarting without it - Discord renames then reach MP on the next command / sweep")
+            bridge.stop("restart without Server Members")
+            if gh:
+                gh.save(DB_PATH, "restart")
+            os.execv(sys.executable, [sys.executable] + sys.argv)
         if intents.message_content:
             # 5.00.05: Message Content is off in the Developer Portal: start again without it (auto reply then only
             # for messages that @mention the bot). Delete DATA_DIR/no_message_content after turning it on.

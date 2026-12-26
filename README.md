@@ -895,6 +895,13 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### Login bot 5.02.98: a Discord username change reaches MP
+
+- **Discord rename follows in MP:** before, the Discord username was saved only once, when the game account was made, so after a player changed it on Discord, MP still showed the old one (game and Moquil profile, `/stats`, `/check`, the MP live feed). Now the bot updates every game account of that Discord (max 3) to the new username: right away when Discord reports the change (Server Members intent on), otherwise on the player's next command or button and in an hourly check of every account (`NAME_SYNC_MINUTES`). Phones that are online get the new name pushed to their profile at once; the others see it on the next start. The MP login username and password stay the same.
+- A `/gen` waiting on a phone also gets the new name, so the sign up screen shows the current Discord username.
+- Turn on **Server Members Intent** in the Discord Developer Portal (Bot > Privileged Gateway Intents) for the instant update. If it is off, the bot starts without it and logs it (no crash loop).
+- Test: `python3 test/discord_rename_test.py`.
+
 ### MP 5.02.97 + login bot 5.02.97: re-made accounts stay online, deleted names protected, no icon boxes in the server list, NA extra support
 
 - **Account showed "Offline" after it was made again:** when an account was deleted (`/delete`) and the same Discord made it again with the same username and password, the phone still kept the saved login of the old account. After a game restart the bot refused that old login, so the profile said "Offline - log in again" even with Wi-Fi or mobile data on, connected to a server or not. Now the bot remembers the phones of a deleted account (only their hashed ids) for 90 days. When the same Discord makes that username again (in the game or with `/create`), those phones get a saved login of the new account and stay **Online** after restarts. Other accounts of the same Discord are not touched.
