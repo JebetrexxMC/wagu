@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script>/* the old wagu address forwards to mpsamp-open.github.io (same as the other pages) */if(location.hostname==="jebetrexxmc.github.io"){location.replace("https://mpsamp-open.github.io"+location.pathname.replace(/^\/wagu/,"")+location.search+location.hash);}</script>
+<script>if(/\.github\.io$/.test(location.hostname)&&location.hostname!=="mpsamp-open.github.io"){location.replace("https://mpsamp-open.github.io"+location.pathname.replace(/^\/wagu/,"")+location.search+location.hash);}</script>
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -55,7 +55,7 @@
 
   <section class="card" id="add" aria-labelledby="add-h">
     <h2 id="add-h">Add a wire</h2>
-    <p class="note">Add one line to <a href="https://github.com/JebetrexxMC/wagu/edit/main/net/wires.txt" target="_blank" rel="noopener">net/wires.txt</a>. The next round (within 5 minutes) probes it and it shows up here and on the badges.</p>
+    <p class="note">Send the line to the MP team on Discord. The next round (within 5 minutes) probes it and it shows up here and on the badges.</p>
     <pre class="code">id | group | kind | host:port | name | options
 my-vps | vps | mp | 1.2.3.4:1922 | My VPS server | region=Asia
 my-omp | custom | samp | play.example.com:7777 | My open.mp server</pre>
@@ -65,32 +65,32 @@ my-omp | custom | samp | play.example.com:7777 | My open.mp server</pre>
   <section class="card" id="tools" aria-labelledby="tools-h">
     <h2 id="tools-h">Tools</h2>
     <ul class="dl-list">
-      <li><div><b>mpnetd</b><span class="m">Probe, 24/7 watch and the UDP relay that sends every new player over the fastest upstream. Linux, VPS, Oracle and Termux builds.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net" target="_blank" rel="noopener">Source + how to run</a></li>
-      <li><div><b>Sniffnet</b><span class="m">Watch your traffic on a PC: which hosts, bytes, packets, countries. MP port filters included.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/sniffnet" target="_blank" rel="noopener">MP filters + download</a></li>
-      <li><div><b>mpnet-agent</b><span class="m">Rust + tokio: probes every wire at once, RustScan-style port scan of your own servers, and bore TCP tunnels.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/rust" target="_blank" rel="noopener">Rust agent</a></li>
-      <li><div><b>RustScan</b><span class="m">Very fast port scanner: which MP ports are open on your own boxes.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/rustscan" target="_blank" rel="noopener">Download + scan script</a></li>
-      <li><div><b>ZeroTier</b><span class="m">Private virtual LAN: play MP LAN Server with friends over the internet, UDP included, no port forwarding.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/zerotier" target="_blank" rel="noopener">Join script + guide</a></li>
-      <li><div><b>XPipe + mpctl</b><span class="m">One window for all MP servers: shells, files, tunnels, and status / restart / logs / update buttons.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/xpipe" target="_blank" rel="noopener">SSH hosts + mpctl</a></li>
-      <li><div><b>bore</b><span class="m">Share a local TCP port (MQTT, status page, SSH) through a bore server. TCP only.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/rust#mpnet-agent-rust-tokio--bore" target="_blank" rel="noopener">How to tunnel</a></li>
-      <li><div><b>MPNet for Swift</b><span class="m">This status in iOS / macOS apps, through Moya.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/swift" target="_blank" rel="noopener">Swift package</a></li>
-      <li><div><b>MP Launcher (PC)</b><span class="m">Windows launcher: server list, ping, favourites, and Play for SA-MP / open.mp servers and MP Crossplay. Built with Tauri.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/launcher" target="_blank" rel="noopener">Launcher source</a></li>
-      <li><div><b>mpedge (Go, gnet)</b><span class="m">Shield in front of an open.mp / SA-MP server: answers pings and caches the server query so query floods don't reach the game.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/go" target="_blank" rel="noopener">Go edge</a></li>
-      <li><div><b>mpnet-ws + mpnet-dns</b><span class="m">Live status over WebSocket (POCO) and a DNS check of every wire host at once (libevent).</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/server" target="_blank" rel="noopener">C / C++ tools</a></li>
-      <li><div><b>mpprobe.py</b><span class="m">Python probe on asyncio, uvloop or trio.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/py" target="_blank" rel="noopener">Python probe</a></li>
-      <li><div><b>GameNetworkingSockets lane test</b><span class="m">Reliable and unreliable UDP messages between two boxes, with RTT and quality.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/gns" target="_blank" rel="noopener">GNS test</a></li>
-      <li><div><b>Kubernetes + Calico</b><span class="m">Run mpnetd watch and relay on a cluster, with NetworkPolicy, Calico policy and a CNI config.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/k8s" target="_blank" rel="noopener">Manifests</a></li>
-      <li><div><b>Firezone + NetAlertX</b><span class="m">Private admin access to the boxes (WireGuard) and alerts for devices on a LAN-party network.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/firezone" target="_blank" rel="noopener">Compose files</a></li>
-      <li><div><b>Swift: SwiftNIO + Pulse, Unity: Mirror</b><span class="m">SA-MP query on SwiftNIO, a Pulse logger plugin, and a Mirror NetworkManager that joins the best wire.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/swift-pulse" target="_blank" rel="noopener">Swift + Unity</a></li>
-      <li><div><b>Query shield</b><span class="m">Keeps an open.mp / SA-MP server showing online during query floods: iptables + a query cache (pack_scan.py or mpedge).</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/query-shield" target="_blank" rel="noopener">Setup script</a></li>
-      <li><div><b>mpnet-p2p</b><span class="m">Finds MP LAN servers on the same Wi-Fi, hotspot or ZeroTier network without a broker (libp2p).</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/p2p" target="_blank" rel="noopener">p2p finder</a></li>
-      <li><div><b>WireGuard, cjdns, OpenZiti</b><span class="m">An encrypted tunnel from the relay to the server, a mesh for admin lanes, and admin services hidden from the internet.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/wireguard" target="_blank" rel="noopener">Tunnels</a></li>
-      <li><div><b>CGNAT gateway, DuckDNS, UDP bench</b><span class="m">Check for Converge CGNAT, forward the MP ports from a VPS to a home broker over WireGuard, keep the region names on it, and measure the real UDP ping.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/cgnat" target="_blank" rel="noopener">CGNAT kit</a></li>
-      <li><div><b>RaspAP hotspot</b><span class="m">A Raspberry Pi LAN-party hotspot with an MP NetWire page (status, start / stop).</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/raspap" target="_blank" rel="noopener">RaspAP plugin</a></li>
-      <li><div><b>mpnet-beast, mpnet-handy, DotNetty, Kotlin</b><span class="m">HTTP query bridge for web pages, a tiny ping reflector, and NetWire clients for .NET and Android apps.</span></div><a class="btn" href="https://github.com/JebetrexxMC/wagu/tree/main/net/server" target="_blank" rel="noopener">More tools</a></li>
+      <li><div><b>mpnetd</b><span class="m">Probe, 24/7 watch and the UDP relay that sends every new player over the fastest upstream. Linux, VPS, Oracle and Termux builds.</span></div></li>
+      <li><div><b>Sniffnet</b><span class="m">Watch your traffic on a PC: which hosts, bytes, packets, countries. MP port filters included.</span></div></li>
+      <li><div><b>mpnet-agent</b><span class="m">Rust + tokio: probes every wire at once, RustScan-style port scan of your own servers, and bore TCP tunnels.</span></div></li>
+      <li><div><b>RustScan</b><span class="m">Very fast port scanner: which MP ports are open on your own boxes.</span></div></li>
+      <li><div><b>ZeroTier</b><span class="m">Private virtual LAN: play MP LAN Server with friends over the internet, UDP included, no port forwarding.</span></div></li>
+      <li><div><b>XPipe + mpctl</b><span class="m">One window for all MP servers: shells, files, tunnels, and status / restart / logs / update buttons.</span></div></li>
+      <li><div><b>bore</b><span class="m">Share a local TCP port (MQTT, status page, SSH) through a bore server. TCP only.</span></div></li>
+      <li><div><b>MPNet for Swift</b><span class="m">This status in iOS / macOS apps, through Moya.</span></div></li>
+      <li><div><b>MP Launcher (PC)</b><span class="m">Windows launcher: server list, ping, favourites, and Play for SA-MP / open.mp servers and MP Crossplay. Built with Tauri.</span></div></li>
+      <li><div><b>mpedge (Go, gnet)</b><span class="m">Shield in front of an open.mp / SA-MP server: answers pings and caches the server query so query floods don't reach the game.</span></div></li>
+      <li><div><b>mpnet-ws + mpnet-dns</b><span class="m">Live status over WebSocket (POCO) and a DNS check of every wire host at once (libevent).</span></div></li>
+      <li><div><b>mpprobe.py</b><span class="m">Python probe on asyncio, uvloop or trio.</span></div></li>
+      <li><div><b>GameNetworkingSockets lane test</b><span class="m">Reliable and unreliable UDP messages between two boxes, with RTT and quality.</span></div></li>
+      <li><div><b>Kubernetes + Calico</b><span class="m">Run mpnetd watch and relay on a cluster, with NetworkPolicy, Calico policy and a CNI config.</span></div></li>
+      <li><div><b>Firezone + NetAlertX</b><span class="m">Private admin access to the boxes (WireGuard) and alerts for devices on a LAN-party network.</span></div></li>
+      <li><div><b>Swift: SwiftNIO + Pulse, Unity: Mirror</b><span class="m">SA-MP query on SwiftNIO, a Pulse logger plugin, and a Mirror NetworkManager that joins the best wire.</span></div></li>
+      <li><div><b>Query shield</b><span class="m">Keeps an open.mp / SA-MP server showing online during query floods: iptables + a query cache (pack_scan.py or mpedge).</span></div></li>
+      <li><div><b>mpnet-p2p</b><span class="m">Finds MP LAN servers on the same Wi-Fi, hotspot or ZeroTier network without a broker (libp2p).</span></div></li>
+      <li><div><b>WireGuard, cjdns, OpenZiti</b><span class="m">An encrypted tunnel from the relay to the server, a mesh for admin lanes, and admin services hidden from the internet.</span></div></li>
+      <li><div><b>CGNAT gateway, DuckDNS, UDP bench</b><span class="m">Check for Converge CGNAT, forward the MP ports from a VPS to a home broker over WireGuard, keep the region names on it, and measure the real UDP ping.</span></div></li>
+      <li><div><b>RaspAP hotspot</b><span class="m">A Raspberry Pi LAN-party hotspot with an MP NetWire page (status, start / stop).</span></div></li>
+      <li><div><b>mpnet-beast, mpnet-handy, DotNetty, Kotlin</b><span class="m">HTTP query bridge for web pages, a tiny ping reflector, and NetWire clients for .NET and Android apps.</span></div></li>
     </ul>
   </section>
 </main>
-<footer class="foot">Data: <a href="https://github.com/JebetrexxMC/wagu/tree/netwire-status" target="_blank" rel="noopener">netwire-status branch</a>, made by <code>netwire-247.yml</code>.</footer>
+<footer class="foot">Data: the NetWire probe, updated every 5 minutes.</footer>
 <script src="network.js?v=4"></script>
 </body>
 </html>

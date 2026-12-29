@@ -5,7 +5,7 @@
 // ?addr=host:port overrides the address (testing, or a VPS copy of the server).
 (function () {
   "use strict";
-  var STATUS = "https://raw.githubusercontent.com/JebetrexxMC/wagu/mp247-data/omp247.json";
+  var STATUS = (atob("aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0plYmV0cmV4eE1DL3dhZ3Uv") + "mp247-data/omp247.json");
   var STALE_S = 25 * 60;
   var isJoin = document.body.classList.contains("jp-page");
   var $ = function (id) { return document.getElementById(id); };
@@ -78,3 +78,7 @@
   load();
   if (!isJoin) setInterval(load, 60000);
 })();
+
+/* downloads: the address is made on click (no account / repo name in the page source) */
+(function(){ var B = atob("aHR0cHM6Ly9naXRodWIuY29tL0plYmV0cmV4eE1DL3dhZ3UvcmVsZWFzZXMvZG93bmxvYWQv");
+  document.querySelectorAll("a[data-dl]").forEach(function(a){ a.href = B + a.getAttribute("data-dl"); }); })();

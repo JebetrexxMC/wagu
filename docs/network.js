@@ -1,7 +1,7 @@
 // MP NetWire page (NetWire 1.0): reads wires.json from the netwire-status branch (netwire-247.yml, every 5 min).
 (function () {
   "use strict";
-  var SRC = "https://raw.githubusercontent.com/JebetrexxMC/wagu/netwire-status/wires.json";
+  var SRC = (atob("aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0plYmV0cmV4eE1DL3dhZ3Uv") + "netwire-status/wires.json");
   var ORDER = ["all", "default", "featured", "crossplay", "region", "vps", "lobby", "emqx", "oracle", "xdp", "relay", "zerotier", "custom", "omp", "web"];
   var GAME = { mqtt: 1, mp: 1, samp: 1, udp: 1 };
   var $ = function (id) { return document.getElementById(id); };

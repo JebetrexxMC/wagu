@@ -1,6 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # MP region broker on an Android phone (Termux), 24/7.
-#   curl -fsSL https://raw.githubusercontent.com/JebetrexxMC/wagu/main/docs/termux-broker.sh | bash
+#   curl -fsSL https://mpsamp-open.github.io/termux-broker.sh | bash
 #   curl -fsSL .../termux-broker.sh | bash -s -- DUCKDNS_TOKEN   (also points the 4 duckdns names at this phone's IP)
 #   ~/mp-broker.sh status | stop | start
 # Router: forward TCP 1883 and 8883 to this phone's Wi-Fi IP (Settings > Wi-Fi > IP address).
@@ -65,5 +65,5 @@ echo "  MP-MQTT      TCP 1883 -> ${LAN:-192.168.1.137}:1883"
 echo "  MP-MQTT-TLS  TCP 8883 -> ${LAN:-192.168.1.137}:8883"
 echo
 echo "Keep the public lobby joined to this broker (Wi-Fi offline -> public lobby stays; back -> rejoined in <30 s):"
-echo "  curl -fsSLO https://raw.githubusercontent.com/JebetrexxMC/wagu/main/net/cgnat/home-bridge.sh && bash home-bridge.sh on asia"
-[ "${MP_BRIDGE:-0}" = 1 ] && curl -fsSL https://raw.githubusercontent.com/JebetrexxMC/wagu/main/net/cgnat/home-bridge.sh -o "$HOME/mp-broker/home-bridge.sh" && bash "$HOME/mp-broker/home-bridge.sh" on "${MP_BRIDGE_REGION:-asia}"
+echo "  curl -fsSLO https://mpsamp-open.github.io/net/cgnat/home-bridge.sh && bash home-bridge.sh on asia"
+[ "${MP_BRIDGE:-0}" = 1 ] && curl -fsSL https://mpsamp-open.github.io/net/cgnat/home-bridge.sh -o "$HOME/mp-broker/home-bridge.sh" && bash "$HOME/mp-broker/home-bridge.sh" on "${MP_BRIDGE_REGION:-asia}"

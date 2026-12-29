@@ -12,7 +12,14 @@ V = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else rel["tag_name"].lstrip
 OUT = sys.argv[2] if len(sys.argv) > 2 else "_site"
 # 1) website files (docs/ = the source of the site)
 if os.path.isdir(OUT): shutil.rmtree(OUT)
-shutil.copytree("docs", OUT, ignore=shutil.ignore_patterns("_*"))
+# 5.03.01: internal notes stay out of the public site (they name the repo / accounts)
+PRIVATE_DOCS = ("CLOUDFLARE_TUTORIAL.md", "REGIONS_VPS.md", "VICE_CITY_PLAN.md", "member-repos.md", "changelog.md")
+shutil.copytree("docs", OUT, ignore=shutil.ignore_patterns("_*", *PRIVATE_DOCS))
+# the CGNAT scripts the Termux page tells you to curl, served from the site (net/cgnat/ of the source)
+for _f in ("home-bridge.sh", "cgnat-check.sh"):
+    if os.path.isfile(os.path.join("net/cgnat", _f)):
+        os.makedirs(os.path.join(OUT, "net/cgnat"), exist_ok=True)
+        shutil.copy2(os.path.join("net/cgnat", _f), os.path.join(OUT, "net/cgnat", _f))
 open(os.path.join(OUT, ".nojekyll"), "w").close()
 # 2) downloads/ - stable names, always the latest release
 dl = os.path.join(OUT, "downloads"); os.makedirs(dl, exist_ok=True)

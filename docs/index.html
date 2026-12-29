@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<script>/* 4.05.4: the website moved to mpsamp-open.github.io - the old wagu address forwards (files like regions.txt stay as a backup) */if(location.hostname==="jebetrexxmc.github.io"){location.replace("https://mpsamp-open.github.io"+location.pathname.replace(/^\/wagu/,"")+location.search+location.hash);}</script>
+<script>if(/\.github\.io$/.test(location.hostname)&&location.hostname!=="mpsamp-open.github.io"){location.replace("https://mpsamp-open.github.io"+location.pathname.replace(/^\/wagu/,"")+location.search+location.hash);}</script>
 
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -153,8 +153,8 @@
     <div class="wrap two">
       <div>
         <h2>Run a region</h2>
-        <p>Each region is one Linux server with a HiveMQ broker and the region's 24/7 default server. One command sets it all up: Java 21, HiveMQ Community Edition, logins, firewall, TLS, restart on crash and the low-latency tuning below. Everything comes from the <a class="link" href="https://github.com/JebetrexxMC/wagu">wagu repo</a> (the <code>HiveMQ/</code> folder).</p>
-        <p><a class="link" href="downloads/HiveMQ-kit.zip">HiveMQ server kit (zip)</a> · <a class="link" href="https://github.com/JebetrexxMC/wagu/tree/main/HiveMQ">HiveMQ guide</a></p>
+        <p>Each region is one Linux server with a HiveMQ broker and the region's 24/7 default server. One command sets it all up: Java 21, HiveMQ Community Edition, logins, firewall, TLS, restart on crash and the low-latency tuning below. Everything is in the HiveMQ server kit below.</p>
+        <p><a class="link" href="downloads/HiveMQ-kit.zip">HiveMQ server kit (zip)</a></p>
         <p>Works on Ubuntu 22.04 / 24.04 or Debian 12. No Ubuntu? Get the small Debian 12 installer (677 MB): <a class="link" href="https://cdimage.debian.org/cdimage/archive/12.15.0/amd64/iso-cd/debian-12.15.0-amd64-netinst.iso">debian-12.15.0-amd64-netinst.iso</a> (<a class="link" href="https://cdimage.debian.org/cdimage/archive/12.15.0/amd64/iso-cd/">release</a>, sha256 <code>cd4462c0...5956e9af17</code>, same as Debian's). Install it with only "SSH server" and "standard system utilities", then as root run the Debian line on the right. On a VPS just pick Debian 12 in the image list.</p>
         <p>Ping depends on where the machine is: for Europe, NA and Oceania use a VPS in Frankfurt, Virginia / Ohio or Sydney.</p>
       </div>
@@ -187,7 +187,7 @@ sudo /opt/mp/console/mp-xdp.sh status</code></pre>
         <article><h3>Light broker</h3><p>Old sessions are freed after 2 minutes, stale messages after 10, and slow phones get the newest state. Logs and caches are trimmed every 6 hours.</p></article>
         <article><h3>24/7 bot host on all 7</h3><p>MP LAN Server, Brief Case War, MW3, Mega Vil Futuristic, Project Day Z Legacy, Rocket League and the VICE City LAN server (GTA Vice City, port 7777) are hosted by the bot "Broker", not by a phone. Players come and go, the server never leaves, so nobody is dropped when the first player leaves.</p></article>
         <article><h3>Public lobby mirror</h3><p>A phone that can't reach its region's broker lands in the free public lobby. The 4 bot servers are listed there too, so that phone joins the bot host instead of hosting a copy of its own.</p></article>
-        <article><h3>Any always-on machine</h3><p>No VPS yet? <code>curl -fsSL https://mpsamp-open.github.io/install.sh | bash</code> starts the 4 bot servers on a Termux phone or any Linux box (Termius / SSH). Or deploy the wagu repo on Railway.</p></article>
+        <article><h3>Any always-on machine</h3><p>No VPS yet? <code>curl -fsSL https://mpsamp-open.github.io/install.sh | bash</code> starts the 4 bot servers on a Termux phone or any Linux box (Termius / SSH). Or run it on Railway.</p></article>
       </div>
     </div>
   </section>
@@ -234,7 +234,7 @@ sudo /opt/mp/console/mp-xdp.sh status</code></pre>
         <thead><tr><th>Group</th><th>Models</th><th>Size</th><th>Files</th></tr></thead>
         <tbody id="cloud-rows"><tr><td colspan="4" class="muted">Loading the file list...</td></tr></tbody>
       </table></div>
-      <p class="note">Files: <a class="link" href="https://github.com/JebetrexxMC/wagu/tree/main/Host/DayZ/models">wagu / Host/DayZ/models</a> (list: <a class="link" href="https://mpsamp-open.github.io/Host/DayZ/models/manifest.txt">manifest.txt</a>), second host: <a class="link" href="https://github.com/JebetrexxMC/mtadayz">mtadayz</a>.</p>
+      <p class="note">File list: <a class="link" href="https://mpsamp-open.github.io/Host/DayZ/models/manifest.txt">manifest.txt</a>.</p>
     </div>
   </section>
 </main>
@@ -243,7 +243,7 @@ sudo /opt/mp/console/mp-xdp.sh status</code></pre>
 
 <footer class="foot">
   <div class="wrap foot-in">
-    <p>openmpsa.com · MP Multiplayer by JebetrexxMC. Fan-made mod, not affiliated with Rockstar Games.</p>
+    <p>openmpsa.com · MP Multiplayer by the MP team. Fan-made mod, not affiliated with Rockstar Games.</p>
     <p><a href="regions.txt">regions.txt</a> · <a href="broker.txt">broker.txt</a> · <a href="#report" data-report>Report a problem</a></p>
   </div>
 </footer>

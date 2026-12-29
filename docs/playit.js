@@ -6,10 +6,10 @@
   'use strict';
   var BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081/'];
   var TOPIC = 'thirtyfox/mp5/playit';
-  var RAWJ = 'https://raw.githubusercontent.com/JebetrexxMC/wagu/mp247-data/playit.json';
-  var REL = 'https://github.com/JebetrexxMC/wagu/releases/download/v5.02.30/';
-  var MPREL = 'https://github.com/JebetrexxMC/wagu/releases/download/playit-mp/';
-  var OMPJ = 'https://raw.githubusercontent.com/JebetrexxMC/wagu/mp247-data/omp247.json', omp = null;
+  var RAWJ = (atob("aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0plYmV0cmV4eE1DL3dhZ3Uv") + 'mp247-data/playit.json');
+  var REL = (atob("aHR0cHM6Ly9naXRodWIuY29tL0plYmV0cmV4eE1DL3dhZ3UvcmVsZWFzZXMvZG93bmxvYWQv") + 'v5.02.30/');
+  var MPREL = (atob("aHR0cHM6Ly9naXRodWIuY29tL0plYmV0cmV4eE1DL3dhZ3UvcmVsZWFzZXMvZG93bmxvYWQv") + 'playit-mp/');
+  var OMPJ = (atob("aHR0cHM6Ly9yYXcuZ2l0aHVidXNlcmNvbnRlbnQuY29tL0plYmV0cmV4eE1DL3dhZ3Uv") + 'mp247-data/omp247.json'), omp = null;
   var BINS = ['playit-linux-amd64', 'playit-linux-aarch64', 'playit-linux-armv7', 'playit-linux-i686'];
   var $ = function (id) { return document.getElementById(id); };
   var out = $('out'), stick = window.MPAutoScroll(out);
@@ -77,7 +77,7 @@
       l.forEach(function (x) { p(/WARN|ERROR/.test(x) ? 'y' : 'm', x); });
     },
     'playit download': function () {
-      p('m', 'our own playit agent, built from source (github.com/JebetrexxMC/playit-agent), release playit-mp:');
+      p('m', 'our own playit agent, built from source (our fork), release playit-mp:');
       ['mp-playitd-linux-amd64', 'mp-playitd-linux-aarch64', 'mp-playit-cli-linux-amd64', 'mp-playit-cli-linux-aarch64'].forEach(function (b) { print('  ' + link(MPREL + b, b)); });
       p('m', 'playit 2.0.2 builds (release v5.02.30), for your own Linux box / VPS / Termux:');
       BINS.forEach(function (b) { print('  ' + link(REL + b, b)); });

@@ -895,6 +895,13 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### Website: no account name or repo links on mpsamp-open.github.io
+
+- The footer says "MP Multiplayer by the MP team"; Moquil's credits too (website copy + app source).
+- No more links to the GitHub repo or account on any page (HiveMQ guide, Day Z files, NetWire tool buttons, Railway bot source, Oracle workflow, PC downloads, changelog links). Copy-paste commands on the Termux page now download from the website (`termux-broker.sh`, `net/cgnat/*.sh`).
+- Live data (server status, NetWire, playit, ports) and the PC download buttons keep working; their addresses are built in the script, so the account name is not in the page source.
+- Internal notes (`CLOUDFLARE_TUTORIAL.md`, `REGIONS_VPS.md`, `VICE_CITY_PLAN.md`, `member-repos.md`, `discord/changelog.md`) are no longer published (`tools/publish_site.py`).
+
 ### Website: "Report a problem" is a form mailed to the MP team (no GitHub link)
 
 - The footer link "Report a problem" on mpsamp-open.github.io no longer opens the wagu repo issues. It opens a form: **Title**, **Reason** (bug / crash, can't connect, account / Discord verification, player report, download, website, other), **Description** and an optional Discord / email to reply to.
