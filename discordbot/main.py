@@ -1,7 +1,8 @@
 """MP Multiplayer Discord bot (3.22, runs 24/7 on MP Railway - our own self-hosted Railway).
 
-  /gen       - 5.03.00: only in #verification: posts a permanent cyan verification panel; its Verify button opens
-                a form for the code shown in the game (no more /gen CODE in the chat)
+  /gen [channel:] - 5.03.00: posts a permanent cyan verification panel; its Verify button opens a form for the code
+                shown in the game (no more /gen CODE in the chat). 5.03.01: channel: (pick or paste an ID) = where it
+                goes, empty = the channel you type it in; outside #verification it needs Manage Messages
   /stats     - your game account card (only you see it)   (4.13.15: back to /stats, was /statsdc)
   /help      - 4.13.15: tutorial, how to install and use MP (replaces /chardc; the character look is /stats > Switch view)
   /create     - 5.00.05: make a game account right here: /create user: pass: gender: age: (only you see it);
@@ -62,7 +63,7 @@ from ghstore import GhStore
 from livefeed import LiveFeed, TOPIC as FEED_TOPIC
 from lobbystat import LobbyStat, LOBBY_TOPIC
 
-VERSION = "5.03.00"
+VERSION = "5.03.01"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("mpbot")
 
@@ -283,13 +284,32 @@ class GenPanelView(discord.ui.View):
         await inter.response.send_modal(GenCodeModal())
 
 
-@tree.command(name="gen", description="Post the MP account verification panel (Verify button) in #verification")
-async def gen_cmd(inter: discord.Interaction):
-    if not in_verify_channel(inter):
-        await inter.response.send_message(f"Use /gen in the #{VERIFY_CHANNEL} channel.", ephemeral=True)
+@tree.command(name="gen", description="Post the MP account verification panel (Verify button) in a channel")
+@app_commands.describe(channel="Channel for the panel (pick one or paste its ID). Empty = the channel you type /gen in")
+async def gen_cmd(inter: discord.Interaction, channel: discord.TextChannel = None):
+    # 5.03.01: /gen channel: <channel or ID> - the panel goes to that channel; empty = this channel.
+    # Anybody may post it in #verification; any other channel needs Manage Messages there (no panel spam).
+    target = channel or inter.channel
+    perms = target.permissions_for(inter.user) if isinstance(inter.user, discord.Member) else None
+    is_verify = (getattr(target, "name", "") or "").lower().lstrip("#").endswith(VERIFY_CHANNEL)
+    if not is_verify and not (perms and perms.manage_messages):
+        await inter.response.send_message(
+            f"You need **Manage Messages** in {target.mention} to post the panel there (anybody can in #{VERIFY_CHANNEL}).", ephemeral=True)
         return
-    # a normal channel message (not ephemeral): it stays in the chat and anybody can tap Verify on it
-    await inter.response.send_message(embed=gen_panel_embed(inter.guild), view=GenPanelView())
+    if target.id == inter.channel_id:
+        # a normal channel message (not ephemeral): it stays in the chat and anybody can tap Verify on it
+        await inter.response.send_message(embed=gen_panel_embed(inter.guild), view=GenPanelView())
+        return
+    try:
+        m = await target.send(embed=gen_panel_embed(inter.guild), view=GenPanelView())
+    except discord.Forbidden:
+        await inter.response.send_message(f"I can't send messages in {target.mention} (give the bot Send Messages + Embed Links there).", ephemeral=True)
+        return
+    except discord.HTTPException as e:
+        await inter.response.send_message(f"Could not post the panel in {target.mention}: {e}", ephemeral=True)
+        return
+    log.info("/gen panel by %s in #%s (%s)", inter.user, target.name, target.id)
+    await inter.response.send_message(f"\u2714 Verification panel posted in {target.mention} \u2192 {m.jump_url}", ephemeral=True)
 
 
 def _ts(t):
@@ -392,7 +412,7 @@ HELP_PAGES = [
      "- **Co-op story (2 players)**: player list > Co-op story or `/coop invite <id>` - play the host's story together.\n"
      "- **Map editor** (owner of a custom server): `/mapedit` - add, move, turn and delete objects."),
     ("4/5 - Discord commands",
-     f"`/gen` - verification panel: tap Verify, type the game's code (in #{VERIFY_CHANNEL})\n"
+     f"`/gen channel:` - post the verification panel (Verify button) in a channel (empty = this one)\n"
      "`/stats` - your account card (Refresh / Switch view = character look)\n"
      "`/create user: pass: gender: age:` - make a game account here\n"
      "`/delete` - delete one of your game accounts (then `/create` a new one)\n"

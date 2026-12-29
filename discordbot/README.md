@@ -14,7 +14,7 @@ server with "Authentication system" on.
 1. A player connects: the game shows a random code (8 characters, new every time).
 2. In the Discord server ([discord.gg/tbsDknk34y](https://discord.gg/tbsDknk34y)) the player taps **Verify** on the
    verification panel in **#verification** and types the code in the form (5.03.00; only they see the form and the answer).
-   A staff member posts the panel once with `/gen` (a normal, permanent message with a cyan bar; the button keeps
+   A staff member posts the panel once with `/gen` (5.03.01: `/gen channel:` picks the channel, by name or ID; empty = the current one) (a normal, permanent message with a cyan bar; the button keeps
    working after bot restarts). Game accounts are free, with no limit per Discord (`MAX_ACCOUNTS` env > 0 sets a cap again).
 3. The game shows Sign up: user, password, gender, age -> **Create**. Next time: Login only.
 4. `/stats` (Discord, only visible to you, card with Refresh / Switch view buttons - Switch view = the character look; was `/stats` before 4.13.15) or `/stats` / `/char` in the game: your account.

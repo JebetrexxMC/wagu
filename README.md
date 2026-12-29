@@ -895,6 +895,11 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### Login bot 5.03.01: /gen channel: picks where the Verify panel goes
+
+- `/gen channel:` - pick a channel or paste its ID and the verification panel is posted there (you get a private "posted" note with a link). Leave it empty and the panel goes to the channel you typed `/gen` in.
+- Anybody can post the panel in #verification; any other channel needs **Manage Messages** there, so the panel can't be spammed. The bot needs Send Messages + Embed Links in the target channel (it tells you if it is missing).
+
 ### Login bot 5.03.00: /gen is a permanent Verify panel (button + code form), free game accounts with no limit
 
 - **`/gen` posts a verification panel, not a private answer:** in #verification, `/gen` (no code any more) sends a normal channel message that stays in the chat for everybody. It has a cyan line bar, a Unicode bold title (`✦ 𝗠𝗣 𝗠𝘂𝗹𝘁𝗶𝗽𝗹𝗮𝘆𝗲𝗿 ─ 𝗔𝗰𝗰𝗼𝘂𝗻𝘁 𝗩𝗲𝗿𝗶𝗳𝗶𝗰𝗮𝘁𝗶𝗼𝗻 ✦`) and numbered steps (① get your code, ② verify, ③ create your account).
