@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 
 const OMP_LIST: &str = "https://api.open.mp/servers";
 const WIRES: &str = "https://raw.githubusercontent.com/JebetrexxMC/wagu/netwire-status/wires.json";
-const CROSSPLAY_FALLBACK: (&str, u16) = ("wap-fresh.tun.ply.gg", 56616);
 
 #[derive(Serialize, Default)]
 struct Info {
@@ -161,14 +160,8 @@ async fn featured() -> Vec<Featured> {
             }
         }
     }
-    if out.is_empty() {
-        out.push(Featured {
-            name: "MP Crossplay 24/7 [PC + Mobile]".into(),
-            host: CROSSPLAY_FALLBACK.0.into(),
-            port: CROSSPLAY_FALLBACK.1,
-            note: "PC + Mobile: plays with MP for Android".into(),
-        });
-    }
+    // 5.03.00: MP Crossplay 24/7 is retired - no built-in fallback entry any more
+    out.retain(|f| !f.name.to_lowercase().starts_with("mp crossplay 24/7"));
     out
 }
 

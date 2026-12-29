@@ -73,7 +73,16 @@
     }
   }
 
-  function load() {
+  // 5.03.00: MP Crossplay 24/7 [PC + Mobile] is retired - never open the game on it, never show an address
+  function retired() {
+    var srv = $("join"); if (srv) { srv.classList.remove("on", "stale"); srv.classList.add("off"); }
+    var live = $("live"); if (live) { live.classList.remove("ok", "warn"); live.classList.add("bad"); }
+    setText("srv-badge", "RETIRED"); setText("live-t", "crossplay server retired");
+    setText("k-addr", "-"); setText("k-pl", "-");
+    var n = $("j-note"); if (n) n.textContent = "MP Crossplay 24/7 is retired: it is offline for good and no longer in the MP server list.";
+    if (isJoin) setText("jp-t", "This server is retired and can no longer be joined.");
+  }
+  function load() { retired(); return;
     fetch(STATUS + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(show, function () { show(null); });

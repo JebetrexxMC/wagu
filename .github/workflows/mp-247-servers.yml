@@ -45,7 +45,7 @@ jobs:
       REGION: ${{ vars.MP247_REGION || 'Asia' }}
       SHIFT_MIN: 340        # queue the next shift after this many minutes
       OVERLAP_MIN: 6        # keep serving this long after the next shift was queued
-      OMP_ON: ${{ vars.OMP_CROSSPLAY != 'off' }}
+      OMP_ON: ${{ vars.OMP_CROSSPLAY == 'on' }}   # 5.03.00: MP Crossplay 24/7 is retired (was on unless 'off')
       PLAYIT_SECRET: ${{ secrets.PLAYIT_SECRET }}
       PLAYIT_KEY_PASS: ${{ secrets.AUTH_PRIVATE_KEY }}   # 5.02.50: encrypts the linked playit agent key (playit.enc)
       PLAYIT: ${{ vars.PLAYIT || 'auto' }}

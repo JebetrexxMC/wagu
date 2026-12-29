@@ -1020,6 +1020,8 @@ static void HandleListingIn(std::map<uint32_t, Listing>& list, uint32_t tok, con
     char* f[7] = { buf };
     for(int i = 1; i < 7; ++i) { f[i] = f[i - 1] ? strchr(f[i - 1], '|') : nullptr; if(f[i]) *f[i]++ = 0; }
     if(!f[6] || strcmp(f[0], "v1")) return;
+    // 5.03.00: MP Crossplay 24/7 [PC + Mobile] is retired: never listed, never joined (also a copy someone still runs)
+    if(!strncasecmp(f[6], "MP Crossplay 24/7", 17)) { list.erase(tok); return; }
     Listing& l = list[tok];
     l.port = (uint16_t)atoi(f[1]);
     l.players = atoi(f[2]); l.maxPlayers = atoi(f[3]); l.region = atoi(f[4]);

@@ -895,6 +895,12 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### MP 5.03.00: MP Crossplay 24/7 [PC + Mobile] retired
+
+- **The server is gone from the Internet list and can't be joined.** The mod drops any lobby listing named "MP Crossplay 24/7", including copies someone else still runs, so it never appears in the server list and has nothing to join.
+- **No longer hosted.** `server/omp_crossplay.sh start` now stops open.mp and the PC tunnel and writes a "retired" status, so the 24/7 shift that's already online shuts it down within 10 minutes through its hot update. The workflow only starts it if the repo variable `OMP_CROSSPLAY` is `on` (it used to run unless that was `off`).
+- **Website and PC launcher.** The PC player badge on the home page is removed. pc.html and join.html say the server is retired and no longer open the game on it. The PC launcher no longer has it as a built-in featured server or default favourite.
+
 ### MP 5.02.99: steady ping on every region, neon menu buttons open their pages
 
 - **Steady ping in the server list.** Each server's ping was one raw broker ping (your phone) plus one raw ping sent by the host, so a single late sample (game data queued on the TCP link, a 4G radio waking up) made the MP LAN Server, the featured / 24/7 servers and custom servers jump between ~60 and 200-300 ms on every refresh. The mod now keeps the last 12 broker pings (60 s) and shows the path latency (lower quartile): spikes are ignored, a real route change still shows within a few seconds. The host advertises the same steady value, the public lobby watches use it too, and the broker is pinged every 2 s when idle (was 5 s; public lobbies 4 s, was 10 s) so the value stays fresh.

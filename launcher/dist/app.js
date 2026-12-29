@@ -78,7 +78,7 @@ function paintPing(td, r) { td.textContent = pingText(r.ping); td.className = "p
 
 // ---------- featured / crossplay ----------
 async function loadFeatured() {
-  const list = await call("featured").catch(() => [{ name: "MP Crossplay 24/7 [PC + Mobile]", host: "wap-fresh.tun.ply.gg", port: 56616, note: "PC + Mobile" }]);
+  const list = await call("featured").catch(() => [])   // 5.03.00: MP Crossplay 24/7 retired;
   $("#feat").innerHTML = "";
   for (const f of list) {
     const c = document.createElement("div");
@@ -157,7 +157,7 @@ document.querySelectorAll("th[data-k]").forEach((th) =>
 );
 
 // ---------- favorites ----------
-const favs = () => store.get("favs", [{ host: "wap-fresh.tun.ply.gg", port: 56616, hn: "MP Crossplay 24/7 [PC + Mobile]" }]);
+const favs = () => store.get("favs", []).filter(f => !/^MP Crossplay 24\/7/i.test(f.hn || "") && f.host !== "wap-fresh.tun.ply.gg");
 function addFav(s) {
   const f = favs();
   if (!f.some((x) => x.host === s.host && x.port === s.port)) f.push({ host: s.host, port: s.port, hn: s.hn || `${s.host}:${s.port}` });

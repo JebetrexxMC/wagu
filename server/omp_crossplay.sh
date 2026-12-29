@@ -155,10 +155,24 @@ PY
 
 case "${1:-start}" in
     stop) stop_all; echo "open.mp crossplay stopped"; exit 0 ;;
-    status) REGION="${REGION:-Asia}"; status "${2:-}"; exit 0 ;;
+    status) REGION="${REGION:-Asia}"; [ "${OMP_RETIRED:-1}" != 0 ] && { stop_all; set -- start; } || { status "${2:-}"; exit 0; } ;;   # 5.03.00: retired
     start) REGION="${2:-${REGION:-Asia}}" ;;
     *) echo "usage: $0 start [region] | stop | status [file]"; exit 1 ;;
 esac
+
+# 5.03.00: MP Crossplay 24/7 [PC + Mobile] is retired - not hosted, not listed, nobody can join it. A 24/7 shift
+# that is already online picks this up with its hot update (every 10 min) and its next "start" stops the server
+# and the PC tunnel. Hosting it again on purpose (own VPS / test): OMP_RETIRED=0 ./omp_crossplay.sh start
+if [ "${OMP_RETIRED:-1}" != 0 ]; then
+    stop_all
+    python3 - "$HERE/omp247.json" <<'PY'
+import json, sys, time
+json.dump({"online": False, "retired": True, "players": 0, "max": 0, "name": "MP Crossplay 24/7 [PC + Mobile]",
+           "addr": "", "note": "This server is retired.", "updated": int(time.time())}, open(sys.argv[1], "w"), indent=1)
+PY
+    echo "open.mp crossplay: retired (MP Crossplay 24/7 is no longer hosted) - stopped"
+    exit 1
+fi
 
 echo "open.mp crossplay server, region $REGION:"
 if [ -f run/omp.pid ] && kill -0 "$(cat run/omp.pid)" 2>/dev/null && [ "$(cat run/omp.port 2>/dev/null || echo "$PORT")" != "$PORT" ]; then
