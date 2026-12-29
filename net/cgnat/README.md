@@ -10,6 +10,7 @@ ZTE F670L can't work - the traffic never reaches your router.
 |---|---|---|
 | `cgnat-check.sh [router-WAN-IP]` | Termux / Linux, no root | Public IP + ISP, carrier address check (100.64.0.0/10), traceroute hop count to your own IP, where the duckdns names point, what to do next. No router password needed (Termux: `pkg install traceroute`) |
 | `mp-gateway.sh` | VPS + home box | WireGuard gateway: a VPS with a public IP forwards TCP 1883 / 8883 / 8884 and UDP 1922-1932, 1939, 7777-7780 to the home broker / servers (10.79.0.2). Kernel DNAT, no socat |
+| `../tailscale/mp-tailscale.sh` | VPS + home box | Same gateway over Tailscale: no keys, no open port at home, Tailscale SSH (NetWire 1.5, see `../tailscale/README.md`) |
 | `duckdns-mp.sh` | home box / VPS / Termux | Updates the 4 names only when the IP changes, `pin <VPS_IP>` for the gateway, systemd timer |
 | `../udp-bench/udp-bench.sh` | anywhere | UDP echo server + client: real game-path ping, jitter, loss |
 | `../../HiveMQ/global/mosquitto-docker/` | VPS / home Linux | The MP broker as a Docker container (host network) |

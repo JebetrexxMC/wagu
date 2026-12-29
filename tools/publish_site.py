@@ -20,6 +20,10 @@ for _f in ("home-bridge.sh", "cgnat-check.sh"):
     if os.path.isfile(os.path.join("net/cgnat", _f)):
         os.makedirs(os.path.join(OUT, "net/cgnat"), exist_ok=True)
         shutil.copy2(os.path.join("net/cgnat", _f), os.path.join(OUT, "net/cgnat", _f))
+# 5.03.02: the Tailscale lane script (net/tailscale/), same idea
+if os.path.isfile("net/tailscale/mp-tailscale.sh"):
+    os.makedirs(os.path.join(OUT, "net/tailscale"), exist_ok=True)
+    shutil.copy2("net/tailscale/mp-tailscale.sh", os.path.join(OUT, "net/tailscale/mp-tailscale.sh"))
 open(os.path.join(OUT, ".nojekyll"), "w").close()
 # 2) downloads/ - stable names, always the latest release
 dl = os.path.join(OUT, "downloads"); os.makedirs(dl, exist_ok=True)

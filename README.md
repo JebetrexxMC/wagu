@@ -895,6 +895,13 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### NetWire 1.5: Tailscale lane for the Asia region and the featured servers
+
+- New `net/tailscale/mp-tailscale.sh` (also served at `mpsamp-open.github.io/net/tailscale/mp-tailscale.sh`): `home` puts the home broker / featured server box on Tailscale with Tailscale SSH (`tailscale set --ssh`), `gateway` turns a VPS near the players (Singapore / Manila for Asia) into the public entry point and forwards TCP 1883 / 8883 / 8884 and UDP 1922-1932, 1939, 7777-7780 to the home box over Tailscale, `funnel` publishes only the broker over TCP when there is no VPS.
+- Works behind Converge CGNAT: no port forward, no WireGuard keys, no open UDP port at home.
+- A health timer checks the home box every 20 s; when it is offline the gateway refuses connections at once, so the game falls back to the public lobby instead of waiting.
+- Guide: `net/tailscale/README.md` (where to put the VPS, direct vs relayed path, what Tailscale can and can't do for players).
+
 ### Website: no account name or repo links on mpsamp-open.github.io
 
 - The footer says "MP Multiplayer by the MP team"; Moquil's credits too (website copy + app source).
