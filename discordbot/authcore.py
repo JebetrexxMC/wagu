@@ -33,7 +33,17 @@ VERIFY_TTL = 20 * 60        # after /gen: 20 minutes to fill in the sign up form
 SESSION_TTL = 12 * 3600     # logged in: new tickets (reconnect / host change) without the password
 REMEMBER_TTL = 180 * 24 * 3600   # 3.21.9: saved login in the phone's account.txt (survives mod updates + bot restarts)
 REMEMBER_MAX = 5                 # phones per account
-MAX_ACCOUNTS = 3                 # 4.03: game accounts per Discord account (was 1)
+# 5.03.00: no limit on free game accounts per Discord (was 3). MAX_ACCOUNTS env > 0 brings a cap back.
+try:
+    MAX_ACCOUNTS = max(0, int(os.environ.get("MAX_ACCOUNTS", "0") or 0))
+except ValueError:
+    MAX_ACCOUNTS = 0
+MAX_SHOWN = MAX_ACCOUNTS or 9999   # sent to the game as "max" (9999 = no limit; the game shows no "/max" then)
+
+
+def _full(n):
+    """True only when a cap is set and this Discord reached it (no cap = never full)."""
+    return bool(MAX_ACCOUNTS) and n >= MAX_ACCOUNTS
 DEVICE_TTL = 24 * 3600      # 3.21.8: a /gen is remembered for the phone 24 h (game restart -> Create your account)
 DEV_RE = re.compile(r"^[0-9a-f]{32}$")
 REISSUE_TTL = 14 * 24 * 3600     # 5.00.05: a saved login made for a phone (Discord /create, /forgotpass) waits 14 days for it
@@ -352,7 +362,7 @@ class AuthCore:
             if not (10 <= age <= 99):
                 return False, "Age: 10-99", []
             al = self._accounts_of(discord_id)
-            if len(al) >= MAX_ACCOUNTS:
+            if _full(len(al)):
                 return False, "This Discord already has %d game accounts (the limit): %s. Remove one with /delete first." % (len(al), ", ".join(x["user"] for x in al)), []
             if self._account("user_lc", user.lower()):
                 return False, "That username is taken", []
@@ -464,7 +474,7 @@ class AuthCore:
     def _gone(self, have):
         """5.02.81: names from the phone's accounts.txt that have no account here any more (/delete) -> csv."""
         out = []
-        for u in (have or "").split(",")[:MAX_ACCOUNTS * 3]:
+        for u in (have or "").split(",")[:MAX_SHOWN * 3]:
             u = u.strip()
             if u and len(u) <= 32 and not self._account("user_lc", u.lower()) and \
                     self.db.execute("SELECT 1 FROM deleted WHERE user_lc=? LIMIT 1", (u.lower(),)).fetchone():   # really /delete'd (not a lost database)
@@ -518,7 +528,7 @@ class AuthCore:
         rows = self.db.execute("SELECT user_lc FROM devices WHERE dev=? ORDER BY last_seen DESC", (dk,)).fetchall()
         users = [a["user"] for a in (self._account("user_lc", r[0]) for r in rows) if a]
         if users:   # known phone, logged out: just the names (no login)
-            return {"op": "sync", "ok": 1, "user": "", "sess": "", "users": ",".join(users[:MAX_ACCOUNTS]), "gone": gone, "dead": dead}
+            return {"op": "sync", "ok": 1, "user": "", "sess": "", "users": ",".join(users[:MAX_SHOWN]), "gone": gone, "dead": dead}
         return {"op": "sync", "ok": 0, "err": "not registered", "gone": gone, "dead": dead}
 
     def _pushes_for(self, discord_id):
@@ -696,12 +706,12 @@ class AuthCore:
         if not row or row[2] < _now():
             return None
         al = self._accounts_of(row[0])
-        a = al[0] if len(al) >= MAX_ACCOUNTS else None   # 4.03: room for another account = Sign up
+        a = al[0] if _full(len(al)) else None   # 4.03: room for another account = Sign up
         s["vtoken"] = secrets.token_hex(16)
         s["vdiscord"], s["vname"] = row[0], row[1]
         s["vexp"] = _now() + VERIFY_TTL
         push = {"op": "verified", "vtoken": s["vtoken"], "dname": row[1], "has": 1 if a else 0, "user": a["user"] if a else (al[0]["user"] if al else ""),
-                "count": len(al), "max": MAX_ACCOUNTS, "users": ",".join(x["user"] for x in al)}
+                "count": len(al), "max": MAX_SHOWN, "users": ",".join(x["user"] for x in al)}
         s["vpush"], s["vpush_until"] = push, _now() + 10 * 60
         if a:
             self._forget_dev(s)                      # has an account already: just the Login screen once
@@ -770,7 +780,7 @@ class AuthCore:
             if not age.isdigit() or not (10 <= int(age) <= 99):
                 return {"ok": 0, "err": "Age: 10-99"}
             al = self._accounts_of(s["vdiscord"])
-            if len(al) >= MAX_ACCOUNTS:   # 4.03: max 3 game accounts per Discord (was 1)
+            if _full(len(al)):   # 4.03: max 3 game accounts per Discord (was 1)
                 return {"ok": 0, "err": "This Discord already has %d game accounts (the limit): %s. Log in." % (len(al), ", ".join(x["user"] for x in al))}
             if self._account("user_lc", user.lower()):
                 return {"ok": 0, "err": "That username is taken"}
@@ -865,9 +875,9 @@ class AuthCore:
             s["vdiscord"], s["vname"] = str(discord_id), _clean(discord_name, 40)
             s["vexp"] = _now() + VERIFY_TTL
             al = self._accounts_of(discord_id)
-            a = al[0] if len(al) >= MAX_ACCOUNTS else None   # 4.03: full = Login, else Sign up (another account)
+            a = al[0] if _full(len(al)) else None   # 4.03: full = Login, else Sign up (another account)
             push = {"op": "verified", "vtoken": s["vtoken"], "dname": s["vname"], "has": 1 if a else 0, "user": a["user"] if a else (al[0]["user"] if al else ""),
-                    "count": len(al), "max": MAX_ACCOUNTS, "users": ",".join(x["user"] for x in al)}
+                    "count": len(al), "max": MAX_SHOWN, "users": ",".join(x["user"] for x in al)}
             s["vpush"], s["vpush_until"] = push, _now() + 10 * 60
             if not a:
                 self._remember_dev(s)
@@ -875,7 +885,7 @@ class AuthCore:
             if a:
                 text = f"Verified. This Discord already has {len(al)}/{MAX_ACCOUNTS} game accounts ({names}): log in with one of them in the game."
             elif al:
-                text = f"Verified. You have {len(al)}/{MAX_ACCOUNTS} game accounts ({names}). Go back to the game to create another one, or tap Login to use one."
+                text = f"Verified. You have {len(al)} game account{'s' if len(al) > 1 else ''} ({names}). Go back to the game to create another one (free, no limit), or tap Login to use one."
             else:
                 text = "Verified. Go back to the game and create your account."
             return text, [(sid, self.seal(s, push))]

@@ -1,10 +1,11 @@
 """MP Multiplayer Discord bot (3.22, runs 24/7 on MP Railway - our own self-hosted Railway).
 
-  /gen CODE  - only in #verification: links the code shown in the game to your Discord account
+  /gen       - 5.03.00: only in #verification: posts a permanent cyan verification panel; its Verify button opens
+                a form for the code shown in the game (no more /gen CODE in the chat)
   /stats     - your game account card (only you see it)   (4.13.15: back to /stats, was /statsdc)
   /help      - 4.13.15: tutorial, how to install and use MP (replaces /chardc; the character look is /stats > Switch view)
   /create     - 5.00.05: make a game account right here: /create user: pass: gender: age: (only you see it);
-                saved to your Discord like a game sign up (max 3 per Discord)
+                saved to your Discord like a game sign up (5.03.00: free, no limit per Discord)
   auto reply  - 5.00.05: "how do I make an account?" in any channel -> a public answer (14 variants) pointing to
                 the create channel (CREATE_CHANNEL_ID, default 1563160216286003272). Needs the Message Content intent.
                 Answers "how to create account" and "how to create new account" alike; quiet when they say it's
@@ -61,7 +62,7 @@ from ghstore import GhStore
 from livefeed import LiveFeed, TOPIC as FEED_TOPIC
 from lobbystat import LobbyStat, LOBBY_TOPIC
 
-VERSION = "5.02.98"
+VERSION = "5.03.00"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("mpbot")
 
@@ -193,19 +194,102 @@ def in_verify_channel(inter: discord.Interaction) -> bool:
     return name.lower().lstrip("#") == VERIFY_CHANNEL or name.lower().endswith(VERIFY_CHANNEL)
 
 
-@tree.command(name="gen", description="Verify your game login with the code shown in MP Multiplayer")
-@app_commands.describe(code="The code from the game screen (8 characters)")
-async def gen_cmd(inter: discord.Interaction, code: str):
+# 5.03.00: /gen posts a permanent verification panel in #verification (a normal message everybody sees, it stays
+# in the chat, cyan line bar). Its Verify button opens a form with one field (the code from the game) -> Submit
+# confirms the Discord for the new account. The code never shows in the chat: no more "/gen CODE" messages.
+# The button keeps working after a bot restart (persistent view, fixed custom_id).
+CYAN = 0x00FFFF
+GEN_BUTTON_ID = "mp:gen:verify"
+
+
+def _bold(t: str) -> str:
+    """Unicode bold (math sans bold) for the panel title, e.g. MP -> 𝗠𝗣. Digits too."""
+    out = []
+    for ch in t:
+        if "A" <= ch <= "Z":
+            out.append(chr(0x1D5D4 + ord(ch) - 65))
+        elif "a" <= ch <= "z":
+            out.append(chr(0x1D5EE + ord(ch) - 97))
+        elif "0" <= ch <= "9":
+            out.append(chr(0x1D7EC + ord(ch) - 48))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def gen_panel_embed(guild: discord.Guild = None) -> discord.Embed:
+    e = discord.Embed(
+        title=f"✦ {_bold('MP Multiplayer')} ─ {_bold('Account Verification')} ✦",
+        color=CYAN,
+        description=(
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "✨ **Create your free game account** — no limit, make as many as you want.\n"
+            "━━━━━━━━━━━━━━━━━━━━"))
+    e.add_field(name="① │ Get your code", inline=False,
+                value="▸ Join a login server in **MP Multiplayer**.\n▸ The game shows an **8-character code** (new every join).")
+    e.add_field(name="② │ Verify", inline=False,
+                value="▸ Tap **✔ Verify** under this message.\n▸ Type the code in the form → **Submit**.\n"
+                      "▸ Only you see the form and the answer — the code never shows in the chat.")
+    e.add_field(name="③ │ Create your account", inline=False,
+                value="▸ Back in the game: **Sign up** (user, password, gender, age) → **Create**.\n"
+                      "▸ Your phone stays logged in after that (game restart, rejoin, Moquil).")
+    e.add_field(name="⏱ Code time", value="10 minutes")
+    e.add_field(name="♾ Accounts", value="Free · no limit")
+    e.add_field(name="🔒 Privacy", value="Private answer")
+    if guild and guild.icon:
+        e.set_thumbnail(url=guild.icon.url)
+    e.set_footer(text=f"MP bot {VERSION} · MP Railway · tap Verify to start")
+    return e
+
+
+def gen_result_embed(user: discord.abc.User, text: str) -> discord.Embed:
+    ok = text.startswith("Verified")
+    e = discord.Embed(
+        title=("✔ " + _bold("Verified") + " ─ " + _bold("confirm your new account")) if ok else ("✖ " + _bold("Not verified")),
+        color=CYAN if ok else 0xE5534B,
+        description=("━" * 20 + "\n" + text + "\n" + "━" * 20))
+    if ok:
+        e.add_field(name="‣ Discord", value=user.mention)
+        e.add_field(name="‣ Next", value="Go back to the game → **Sign up** → **Create**.")
+    else:
+        e.add_field(name="‣ Try again", value="Use the newest code from the game screen and tap **✔ Verify** again.", inline=False)
+    e.set_thumbnail(url=user.display_avatar.url)
+    e.set_footer(text=f"MP bot {VERSION} · only you see this")
+    return e
+
+
+class GenCodeModal(discord.ui.Modal, title="MP ─ Verify your code"):
+    code = discord.ui.TextInput(label="Verification code (from the game)", placeholder="e.g. AB12CD34",
+                                min_length=6, max_length=12, required=True)
+
+    async def on_submit(self, inter: discord.Interaction):
+        if not core.ready:
+            await inter.response.send_message("The login system is starting up (no key yet). Try again in a minute.", ephemeral=True)
+            return
+        text, pushes = await asyncio.to_thread(core.gen, inter.user.id, str(inter.user), self.code.value)
+        for sid, frame in pushes:
+            bridge.push(sid, frame)
+        log.info("verify panel: %s (%s) -> %s", inter.user, inter.user.id, text[:40])
+        await inter.response.send_message(embed=gen_result_embed(inter.user, text), ephemeral=True)
+
+
+class GenPanelView(discord.ui.View):
+    """Persistent (timeout=None + fixed custom_id): the button works on old panels after a restart too."""
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Verify", emoji="✔", style=discord.ButtonStyle.success, custom_id=GEN_BUTTON_ID)
+    async def verify(self, inter: discord.Interaction, button: discord.ui.Button):
+        await inter.response.send_modal(GenCodeModal())
+
+
+@tree.command(name="gen", description="Post the MP account verification panel (Verify button) in #verification")
+async def gen_cmd(inter: discord.Interaction):
     if not in_verify_channel(inter):
         await inter.response.send_message(f"Use /gen in the #{VERIFY_CHANNEL} channel.", ephemeral=True)
         return
-    if not core.ready:
-        await inter.response.send_message("The login system is starting up (no key yet). Try again in a minute.", ephemeral=True)
-        return
-    text, pushes = await asyncio.to_thread(core.gen, inter.user.id, str(inter.user), code)
-    for sid, frame in pushes:
-        bridge.push(sid, frame)
-    await inter.response.send_message(text, ephemeral=True)   # only you see it: the code stays private
+    # a normal channel message (not ephemeral): it stays in the chat and anybody can tap Verify on it
+    await inter.response.send_message(embed=gen_panel_embed(inter.guild), view=GenPanelView())
 
 
 def _ts(t):
@@ -272,7 +356,7 @@ async def show_card(inter: discord.Interaction, style: str):
     a = await asyncio.to_thread(core.account_by_discord, inter.user.id)
     if not a:
         e = discord.Embed(title="No MP account yet",
-                          description=f"1. Join a server in MP Multiplayer: a code appears.\n2. Type `/gen CODE` in #{VERIFY_CHANNEL}.\n3. Sign up in the game.",
+                          description=f"1. Join a server in MP Multiplayer: a code appears.\n2. In #{VERIFY_CHANNEL} tap **Verify** on the panel and type the code.\n3. Sign up in the game.",
                           color=0x555555)
         e.set_footer(text=f"MP bot {VERSION} · MP Railway")
         await inter.response.send_message(embed=e, ephemeral=True)
@@ -297,10 +381,10 @@ HELP_PAGES = [
     ("2/5 - Your MP account (login)",
      "Servers with the login system on ask you to log in:\n"
      "1. Join the server: the game shows an **8-character code** (new every time).\n"
-     f"2. Type `/gen CODE` in **#{VERIFY_CHANNEL}** (only works there, only you see the answer).\n"
+     f"2. In **#{VERIFY_CHANNEL}** tap **Verify** on the verification panel and type the code (only you see the answer).\n"
      "3. In the game: **Sign up** (user, password, gender, age) -> Create. Or right here: `/create user: pass: gender: age:`.\n"
      "4. Your phone stays logged in (game restart, rejoin, Moquil, Textdraw Editor): `MP/auth_service.txt` keeps the login.\n"
-     "Up to 3 accounts per Discord. The default server has the login off unless an [ADMIN] / [MOD] turns it on."),
+     "Accounts are free, no limit per Discord. The default server has the login off unless an [ADMIN] / [MOD] turns it on."),
     ("3/5 - Playing",
      "- **Default server**: tap *Connect* - everybody on the same Wi-Fi / hotspot or the internet lobby meets there.\n"
      "- **Custom server**: *Host your own server*, pick a name + port (1923+), turn on *Host server*. Others tap **Join**.\n"
@@ -308,7 +392,7 @@ HELP_PAGES = [
      "- **Co-op story (2 players)**: player list > Co-op story or `/coop invite <id>` - play the host's story together.\n"
      "- **Map editor** (owner of a custom server): `/mapedit` - add, move, turn and delete objects."),
     ("4/5 - Discord commands",
-     f"`/gen CODE` - link the game's code to your Discord (in #{VERIFY_CHANNEL})\n"
+     f"`/gen` - verification panel: tap Verify, type the game's code (in #{VERIFY_CHANNEL})\n"
      "`/stats` - your account card (Refresh / Switch view = character look)\n"
      "`/create user: pass: gender: age:` - make a game account here\n"
      "`/delete` - delete one of your game accounts (then `/create` a new one)\n"
@@ -393,7 +477,7 @@ async def forgotuser_cmd(inter: discord.Interaction):
     _push_all(pushes)
     log.info("/forgotuser by %s (%s): %d account(s), %d phone(s) online re-synced", inter.user, inter.user.id, len(info), len(pushes))
     e = discord.Embed(title="Your MP Multiplayer account" + ("s" if len(info) > 1 else ""), color=0xD7263D,
-                      description=f"{len(info)}/{MAX_ACCOUNTS} game accounts on this Discord. Forgot the password too? Use `/forgotpass`.")
+                      description=f"{len(info)} game account{'s' if len(info) > 1 else ''} on this Discord. Forgot the password too? Use `/forgotpass`.")
     for a, phones in info:
         e.add_field(name=a["user"], value=f"Last login {_ago(a['last_login'])}\nPhones: {_phones_text(phones)}", inline=False)
     e.add_field(name="Files on your phone", inline=False,
@@ -471,7 +555,7 @@ class DeleteModal(discord.ui.Modal, title="MP Multiplayer - delete account"):
         left = await asyncio.to_thread(core.accounts_by_discord, inter.user.id)
         log.info("/delete by %s (%s): account %s deleted, %d left", inter.user, inter.user.id, msg, len(left))
         await inter.response.send_message(
-            f"Account **{msg}** was deleted ({len(left)}/{MAX_ACCOUNTS} left on this Discord). "
+            f"Account **{msg}** was deleted ({len(left)} left on this Discord). "
             f"Make a new one with `/create user: pass: gender: age:` - it is saved to your Discord the same way.",
             ephemeral=True)
 
@@ -490,10 +574,10 @@ CREATE_CHANNEL = os.environ.get("CREATE_CHANNEL_ID", "1563160216286003272").stri
 _CH = f"<#{CREATE_CHANNEL}>"
 CREATE_REPLIES = [
     f"To create a new account, go to {_CH}.",
-    f"Want an MP account? Head over to {_CH} and type `/gen CODE` with the code the game shows you.",
+    f"Want an MP account? Head over to {_CH} tap **Verify** on the panel with the code the game shows you.",
     f"New account? Go to {_CH} - everything you need is there.",
     f"You can make your MP Multiplayer account in {_CH}. Type `/create user: pass: gender: age:` there.",
-    f"Account creation happens in {_CH}. Join a server in the game, copy the code and type `/gen CODE` there.",
+    f"Account creation happens in {_CH}. Join a server in the game, copy the code and tap **Verify** on the panel there.",
     f"Hey, accounts are made in {_CH}. Use `/create` or `/gen` there and you're ready to play.",
     f"Go to {_CH} to create your account. It takes less than a minute.",
     f"To sign up, open {_CH} and follow the steps. Need more help? Type `/help`.",
@@ -502,7 +586,7 @@ CREATE_REPLIES = [
     f"All account stuff is in {_CH}: `/create` for a new account, `/forgotuser` and `/forgotpass` if you forgot yours.",
     f"Make your account in {_CH}. Already have 3? Use `/delete` there first, then `/create` a new one.",
     f"Head to {_CH} to create a new account. After that the game keeps you logged in.",
-    f"The bot makes your account in {_CH}. Type `/gen CODE` (code from the game) or `/create` there.",
+    f"The bot makes your account in {_CH}. Tap **Verify** (code from the game) or use `/create` there.",
 ]
 _ASK = re.compile(r"\b(how|paano|pano|panu|unsaon|unsay|unsa|asa|saan|where|can\s*i|pwede|help|pls|please|tulong|what|wat|cant|can.t|cannot|unable|hindi\s*ko|dili\s*ko)\b", re.I)
 _MAKE = re.compile(r"\b(create|creating|make|making|register|registration|sign\s*-?\s*up|gawa|gumawa|maggawa|himo|maghimo|buhat|mag\s*create|open|new|bago)\b", re.I)
@@ -564,8 +648,8 @@ async def on_message(msg: discord.Message):
     text_out = CREATE_REPLIES[i]
     if has:
         n = len(has)
-        text_out = (f"You already have {n}/{MAX_ACCOUNTS} account{'s' if n > 1 else ''}. "
-                    + (f"Make another in {_CH} with `/create user: pass: gender: age:`." if n < MAX_ACCOUNTS else
+        text_out = (f"You already have {n} account{'s' if n > 1 else ''}. "
+                    + (f"Make another (free, no limit) in {_CH} with `/create user: pass: gender: age:`." if not MAX_ACCOUNTS or n < MAX_ACCOUNTS else
                        f"That's the limit - in {_CH} use `/delete` first, then `/create` a new one."))
     try:
         await msg.reply(text_out, mention_author=False)
@@ -1166,6 +1250,9 @@ async def name_sync_loop():
 
 @client.event
 async def on_ready():
+    if not getattr(client, "_gen_view", None):   # 5.03.00: Verify buttons on old /gen panels keep working
+        client._gen_view = GenPanelView()
+        client.add_view(client._gen_view)
     log.info("Logged in as %s, in %d server(s) - MP bot %s %s", client.user, len(client.guilds), VERSION, COMMIT)
     log.info("Invite link (bot + slash commands): https://discord.com/oauth2/authorize?client_id=%s&scope=bot+applications.commands&permissions=281752542119937", client.user.id)
     for g in client.guilds:   # guild sync: the commands show up at once

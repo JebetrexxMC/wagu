@@ -239,7 +239,7 @@ void AuthClient::OnAnswer(std::map<std::string, std::string>& a)
         {   // has some (not all): log in to one, or Create another from the login screen
             prefillUser = a["user"];
             if(recover == 2) { info = "Discord verified (" + discordName + "). Your accounts: " + accountUsers + ". Choose a new password."; Set(RESET); return; }
-            info = "Discord verified (" + discordName + "). Your accounts (" + std::to_string(cnt) + "/" + std::to_string(mx) + "): " + accountUsers + ".";
+            info = "Discord verified (" + discordName + "). Your accounts (" + std::to_string(cnt) + (mx >= 9999 ? std::string() : "/" + std::to_string(mx)) + "): " + accountUsers + ".";   // 5.03.00: 9999 = no limit
             recover = 0; Set(LOGIN); return;
         }
         if(a["has"] == "1" && wantNewAccount) err = "This Discord already has " + std::to_string(mx) + " game accounts (the most). Log in to one of them.";

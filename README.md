@@ -895,6 +895,13 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### Login bot 5.03.00: /gen is a permanent Verify panel (button + code form), free game accounts with no limit
+
+- **`/gen` posts a verification panel, not a private answer:** in #verification, `/gen` (no code any more) sends a normal channel message that stays in the chat for everybody. It has a cyan line bar, a Unicode bold title (`✦ 𝗠𝗣 𝗠𝘂𝗹𝘁𝗶𝗽𝗹𝗮𝘆𝗲𝗿 ─ 𝗔𝗰𝗰𝗼𝘂𝗻𝘁 𝗩𝗲𝗿𝗶𝗳𝗶𝗰𝗮𝘁𝗶𝗼𝗻 ✦`) and numbered steps (① get your code, ② verify, ③ create your account).
+- **Verify button -> code form:** tapping **✔ Verify** opens a form with one field, the code from the game. **Submit** confirms the Discord for the new account; the answer (cyan "Verified - confirm your new account" card, or a red "Not verified" one) is only visible to that player, so codes never show in the chat. The button is persistent: old panels keep working after a bot restart or redeploy.
+- **No limit on free game accounts:** the 3-per-Discord cap is gone (`/create`, sign up in the game, Moquil, Textdraw Editor). The game no longer shows "x/3" or "the most" for accounts. Set `MAX_ACCOUNTS` (env) above 0 to bring a cap back. The anti-spam guard (5 `/create` per hour) stays.
+- Game code screen: "In #verification tap Verify and type this code" with just the code in the box (was `/gen CODE`). Needs the next mod build; older builds still work with the new panel.
+
 ### MP 5.02.98 + login bot 5.02.98: the host leaves = you stay in the world offline, no "Your server" for other people's servers, Discord renames reach MP
 
 - **The host leaves = you keep playing offline, right where you are:** when you joined from the main menu (not Resume + join) and the host left, MP went back to its black Multiplayer loading screen (the neon loading screen) and then to the old neon server menu, not the main menu you started from. Now a server joined from the main menu that is lost (the host left, closed it, or the connection dropped) ends the Multiplayer load: you stay in the world with your HUD and controls, like after Resume + join. Open the MP menu to join another server. Only a Leave that you tap yourself still goes back to the server select.

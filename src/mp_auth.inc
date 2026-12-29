@@ -1,7 +1,7 @@
 // 3.21.6: login system screens (the logic is in net/authclient.cpp, the server side in net/server.cpp).
 //
 //  connect -> the server sends a challenge -> the < Spawn > buttons wait for this:
-//    new phone:  CODE    "type /gen XXXXXXXX in #verification" + the Discord invite
+//    new phone:  CODE    "tap Verify in #verification, type XXXXXXXX" + the Discord invite
 //                SIGNUP  User / Password / Gender / Age  [Create]  -> "Account created successfully"
 //    rejoin:     LOGIN   User / Password  [Login]
 //    same game session (host change, reconnect): nothing to do, the ticket goes by itself
@@ -257,7 +257,7 @@ static void AuthLogout(const char* switchTo, bool addNew, bool quiet = false)   
     AuthAccountWrite(switchTo ? switchTo : "", "");
     AuthServiceWrite(switchTo ? switchTo : "", "", AuthFileValue("auth_service.txt", "discord"), AuthAccountsCsv(), AuthDeviceId());
     if(quiet) return;   // 5.02.81: Settings > Account goes straight on to its login / new account window
-    if(addNew) SysMsg(COL_GREEN, "Logged out. Join a login server and tap \"New account\" to make another account (max %d per Discord).", AUTH_MAX_ACCOUNTS);
+    if(addNew) SysMsg(COL_GREEN, "Logged out. Join a login server and tap \"New account\" to make another account (free, no limit).");
     else if(switchTo && switchTo[0]) SysMsg(COL_GREEN, "Switched to %s. Join a server and log in.", switchTo);
     else SysMsg(COL_GREEN, "Logged out%s%s.", was.empty() ? "" : " of ", was.c_str());
 }
@@ -937,8 +937,8 @@ static void RenderAuth()
             else P.Text(s_bAuthAlone ? "New MP account. Verify with Discord first:" : "This server uses accounts. Verify with Discord first:", L.dim);
             P.Text("1.  Join the Discord server:", L.text);
             P.Text(MP_AUTH_DISCORD_URL, L.accent, UI::S(32), true);
-            P.Text("2.  In the #verification channel type:", L.text);
-            char cmd[48]; snprintf(cmd, sizeof(cmd), "/gen %s", s_Auth.code[0] ? s_Auth.code : "........");
+            P.Text("2.  In #verification tap Verify and type this code:", L.text);   // 5.03.00: Verify button + form
+            char cmd[48]; snprintf(cmd, sizeof(cmd), "%s", s_Auth.code[0] ? s_Auth.code : "........");
             {   // the code, big, in a box
                 const float cs = UI::S(56); ImVec2 ts = P.f->CalcTextSizeA(cs, FLT_MAX, 0, cmd);
                 ImVec2 a(P.p0.x + (P.w - ts.x) * 0.5f - UI::S(24), P.y), b(P.p0.x + (P.w + ts.x) * 0.5f + UI::S(24), P.y + ts.y + UI::S(20));
@@ -948,7 +948,7 @@ static void RenderAuth()
                 P.y = b.y + UI::S(10);
             }
             int left = s_Auth.codeAt ? 600 - (int)((MP_NowMs() - s_Auth.codeAt) / 1000) : 600; if(left < 0) left = 0;
-            char w[96]; snprintf(w, sizeof(w), "Waiting for /gen...  (code works %d:%02d more)", left / 60, left % 60);
+            char w[96]; snprintf(w, sizeof(w), "Waiting for Verify...  (code works %d:%02d more)", left / 60, left % 60);
             P.Text(w, L.dim, UI::S(26), true);
             if(!s_Auth.err.empty()) P.Text(s_Auth.err.c_str(), L.err, UI::S(26), true);
             if(s_Auth.recover) P.Text("Or on Discord: /forgotuser shows it, /resetpass sets a new password.", L.dim, UI::S(24), true);
