@@ -895,6 +895,13 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### NetWire 1.5: ZeroTier One, MP network 4c0878bbe8b51ed6
+
+- The MP ZeroTier network is `4c0878bbe8b51ed6`: PCs, phones, the home broker, the featured servers and VPS boxes on one virtual LAN (UDP included, no port forwarding, works behind Converge CGNAT). New devices are approved once at my.zerotier.com.
+- PC page: **ZeroTier One** download (the official signed 1.16.x MSI from release v5.02.98), "Copy network ID" and a one-line PowerShell setup (`net/zerotier/zerotier-win.ps1`: downloads, checks the ZeroTier, Inc. signature, installs quietly, joins).
+- New `net/zerotier/mp-zerotier.sh`: `join` (default network, prints the ZeroTier IP), `gateway <home ZT IP>` (a VPS near the players forwards the MP broker, direct UDP and featured server ports to the home box over ZeroTier, with the same 20 s offline check as the Tailscale lane), `peers`, `status`, `off`, `leave`. `zerotier-join.sh` now calls it.
+- Network page: the ZeroTier tool shows the network ID and how to join on PC, phone and Linux; Tailscale added to the tool list.
+
 ### NetWire 1.5: Tailscale lane for the Asia region and the featured servers
 
 - New `net/tailscale/mp-tailscale.sh` (also served at `mpsamp-open.github.io/net/tailscale/mp-tailscale.sh`): `home` puts the home broker / featured server box on Tailscale with Tailscale SSH (`tailscale set --ssh`), `gateway` turns a VPS near the players (Singapore / Manila for Asia) into the public entry point and forwards TCP 1883 / 8883 / 8884 and UDP 1922-1932, 1939, 7777-7780 to the home box over Tailscale, `funnel` publishes only the broker over TCP when there is no VPS.

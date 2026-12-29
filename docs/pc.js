@@ -26,6 +26,9 @@
       window.prompt("Copy:", t);
     });
   }
+  document.querySelectorAll("[data-copy]").forEach(function (b) {   // ZeroTier: network ID / setup command
+    b.addEventListener("click", function () { copy(b.getAttribute("data-copy"), b.getAttribute("data-copy-msg") || "Copied"); });
+  });
   function ago(s) {
     if (s < 90) return "just now";
     if (s < 5400) return Math.round(s / 60) + " min ago";
