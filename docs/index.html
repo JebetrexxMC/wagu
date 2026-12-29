@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>openmpsa.com - MP Multiplayer for GTA SA and GTA VC Mobile</title>
 <meta name="description" content="Free multiplayer mod for GTA San Andreas and GTA Vice City on Android. Live server list, regional servers in Asia, Europe, North America and Oceania, online 24/7.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://api.fontshare.com; font-src https://cdn.fontshare.com; connect-src 'self' wss: https://raw.githubusercontent.com; img-src 'self' data:; worker-src blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://api.fontshare.com; font-src https://cdn.fontshare.com; connect-src 'self' wss: https://raw.githubusercontent.com https://formsubmit.co; img-src 'self' data:; worker-src blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="preconnect" href="https://api.fontshare.com">
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-display@600,700&f[]=satoshi@400,500,700&display=swap">
@@ -244,13 +244,31 @@ sudo /opt/mp/console/mp-xdp.sh status</code></pre>
 <footer class="foot">
   <div class="wrap foot-in">
     <p>openmpsa.com · MP Multiplayer by JebetrexxMC. Fan-made mod, not affiliated with Rockstar Games.</p>
-    <p><a href="regions.txt">regions.txt</a> · <a href="broker.txt">broker.txt</a> · <a href="https://github.com/JebetrexxMC/wagu/issues">Report a problem</a></p>
+    <p><a href="regions.txt">regions.txt</a> · <a href="broker.txt">broker.txt</a> · <a href="#report" data-report>Report a problem</a></p>
   </div>
 </footer>
 </div>
 
+<dialog id="Report" class="rp" aria-labelledby="ReportTitle">
+  <form id="ReportForm" novalidate>
+    <div class="rp-head"><h2 id="ReportTitle">Report a problem</h2><button type="button" class="rp-x" data-close aria-label="Close">&times;</button></div>
+    <p class="rp-note">Your message goes straight to the MP team by email.</p>
+    <label>Title<input name="rtitle" maxlength="120" required placeholder="Short summary, e.g. Black screen on join"></label>
+    <label>Reason<select name="reason" required>
+      <option value="">Choose a reason</option><option>Bug / crash</option><option>Can't connect / log in</option>
+      <option>Account or Discord verification</option><option>Player report (cheating, abuse)</option>
+      <option>Download or install</option><option>Website</option><option>Other</option></select></label>
+    <label>Description<textarea name="description" rows="6" maxlength="4000" required placeholder="What happened, what you expected, MP version, phone model..."></textarea></label>
+    <label>Your Discord or email <span class="rp-opt">(optional, so we can reply)</span><input name="contact" maxlength="120"></label>
+    <input name="_honey" class="rp-honey" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p id="ReportStatus" class="rp-status" role="status"></p>
+    <div class="rp-actions"><button type="button" class="rp-btn ghost" data-close>Cancel</button><button type="submit" class="rp-btn">Send report</button></div>
+  </form>
+</dialog>
+
 <script src="vendor/mqtt-5.10.1.min.js"></script>
 <script src="app.js"></script>
 <script src="xpbadge.js"></script>
+<script src="report.js"></script>
 </body>
 </html>

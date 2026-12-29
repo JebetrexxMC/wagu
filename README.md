@@ -895,6 +895,11 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### Website: "Report a problem" is a form mailed to the MP team (no GitHub link)
+
+- The footer link "Report a problem" on mpsamp-open.github.io no longer opens the wagu repo issues. It opens a form: **Title**, **Reason** (bug / crash, can't connect, account / Discord verification, player report, download, website, other), **Description** and an optional Discord / email to reply to.
+- **Send report** mails it to the MP contact email through FormSubmit (`docs/report.js`; the site's Content-Security-Policy allows only `https://formsubmit.co` for it). If the page can't send, the visitor's mail app opens with the same text.
+
 ### Login bot 5.03.01: /gen channel: picks where the Verify panel goes
 
 - `/gen channel:` - pick a channel or paste its ID and the verification panel is posted there (you get a private "posted" note with a link). Leave it empty and the panel goes to the channel you typed `/gen` in.

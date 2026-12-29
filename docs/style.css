@@ -338,3 +338,24 @@ code{background:#1b1f24;color:#9fe083}
 .xpb.stale{color:#0b0d0f;background:#e8c25a;border-color:#e8c25a}
 .xpb.stale .xpd{background:#0b0d0f}
 .xpb.off .xpd{background:#ef6b5b}
+
+/* 5.03.01: Report a problem form (mailed, no GitHub link) */
+.rp{border:1px solid var(--line2);border-radius:var(--r);background:var(--surface);color:var(--text);padding:0;width:min(34rem,94vw)}
+.rp::backdrop{background:rgba(0,0,0,.7)}
+.rp form{display:flex;flex-direction:column;gap:.75rem;padding:1.25rem}
+.rp-head{display:flex;align-items:center;justify-content:space-between}
+.rp-head h2{font-size:1.35rem}
+.rp-x{background:none;border:0;color:var(--muted);font-size:1.6rem;line-height:1;cursor:pointer}
+.rp-note{margin:0;color:var(--muted);font-size:.9rem}
+.rp label{display:flex;flex-direction:column;gap:.3rem;font-weight:500;font-size:.92rem}
+.rp input,.rp select,.rp textarea{font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--line2);border-radius:var(--r);padding:.55rem .65rem}
+.rp textarea{resize:vertical}
+.rp input:focus,.rp select:focus,.rp textarea:focus{outline:2px solid var(--amber);outline-offset:0}
+.rp-opt{color:var(--faint);font-weight:400}
+.rp-honey{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.rp-status{margin:0;min-height:1.2em;font-size:.9rem;color:var(--muted)}
+.rp-status.ok{color:var(--ok)}.rp-status.bad{color:var(--bad)}
+.rp-actions{display:flex;justify-content:flex-end;gap:.5rem}
+.rp-btn{font:700 .95rem var(--f-body);background:var(--amber);color:#000;border:0;border-radius:var(--r);padding:.6rem 1.1rem;cursor:pointer}
+.rp-btn:hover{background:var(--amber2)}.rp-btn:disabled{opacity:.6;cursor:wait}
+.rp-btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line2)}
