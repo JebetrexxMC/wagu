@@ -209,6 +209,35 @@ static std::atomic<int>       s_nAttemptFailed{0};    // full broker list failed
 static std::atomic<uint64_t>  s_nReadySince{0};       // first moment of the current online streak
 static std::atomic<int>       s_nRtt{-1};
 static std::atomic<int>       s_nRttJitter{0};   // 4.06: smoothed |rtt - last rtt| of the broker pings (host side jitter)
+// 5.02.99: steady ping. Every number in the server list was ONE raw broker ping (phone side) + ONE raw ping
+// sent by the host, so a single sample that sat behind a burst of game data on the TCP link (or a 4G radio
+// wake-up) made the whole list jump 60 -> 240 -> 90 ms on each refresh, also for the featured / 24/7 and
+// custom servers. RttFilter keeps the last 12 samples (60 s max) and shows the path latency: the lower
+// quartile, which ignores queueing spikes but follows a real route change within a few samples.
+struct RttFilter
+{
+    int      v[12]; uint64_t at[12]; int n = 0, pos = 0;
+    std::mutex m;
+    void Reset() { std::lock_guard<std::mutex> lk(m); n = 0; pos = 0; }
+    void Add(int rtt, uint64_t now)
+    {
+        if(rtt < 0 || rtt > 10000) return;
+        std::lock_guard<std::mutex> lk(m);
+        v[pos] = rtt; at[pos] = now; pos = (pos + 1) % 12; if(n < 12) ++n;
+    }
+    int Value(uint64_t now)   // -1 = no sample in the last 60 s
+    {
+        std::lock_guard<std::mutex> lk(m);
+        int t[12], k = 0;
+        for(int i = 0; i < n; ++i) if(now - at[i] <= 60000) t[k++] = v[i];
+        if(!k) return -1;
+        std::sort(t, t + k);
+        return t[k / 4];
+    }
+};
+static RttFilter s_RttF;                       // our broker link
+static RttFilter s_PubRttF[8];                 // the public lobby watches (PUB_GROUPS <= 8)
+static int StableRtt() { int v = s_RttF.Value(MP_NowMs()); return v >= 0 ? v : (int)s_nRtt; }
 static char                   s_szBroker[64] = "";
 static char                   s_szCid[24] = "";        // our MQTT client id = our relay address
 
@@ -1217,7 +1246,7 @@ static void NetThread()
                     curBi = bi; echoAt = 0; echoSeen = false; echoNext = MP_NowMs() + 200;   // 5.00.06: echo soon
                     // (BrokerOk only once the echo came back: a deaf broker keeps its back-off)
                     // 3.11: our own regional HiveMQ brokers have no message limit: batch for 10 ms, not 25
-                    s_nCurFlush = br.flushMs > 0 ? br.flushMs : (br.region >= 0 ? (s_nFlushMs < 10 ? s_nFlushMs : 10) : s_nFlushMs);
+                    s_nCurFlush = br.flushMs > 0 ? br.flushMs : (br.region >= 0 ? (s_nFlushMs < 4 ? s_nFlushMs : 4) : s_nFlushMs);
                     s_bOwnBroker = br.flushMs <= 0 && br.region >= 0;   // 3.33
                     mq.blockingSend = false;   // 2.14: from now on the relay never waits for the upload
                     std::string down = TopicDown(s_szCid);
@@ -1258,6 +1287,7 @@ static void NetThread()
             if(!s_nReadySince) s_nReadySince = now;
             lastRx = now; lastPing = now; pingSent = 0; lastList = 0;
             baseRtt = -1; lastQueueMs = 0;
+            s_RttF.Reset();   // 5.02.99: new broker = new path
         }
 
         // ---- wait for data on the broker, the proxy and the bridges ----
@@ -1269,7 +1299,7 @@ static void NetThread()
         pfs.push_back({ mq.fd, (short)(POLLIN | (mq.Pending() ? POLLOUT : 0)), 0 });
         if(proxyFd >= 0) pfs.push_back({ proxyFd, POLLIN, 0 });
         for(auto& kv : bridges) pfs.push_back({ kv.second.fd, POLLIN, 0 });
-        poll(pfs.data(), (nfds_t)pfs.size(), 10);
+        poll(pfs.data(), (nfds_t)pfs.size(), s_bOwnBroker ? 3 : 10);   // 5.02.99: own brokers flush every 4 ms
         now = MP_NowMs();
 
         // broker
@@ -1288,7 +1318,7 @@ static void NetThread()
                 {
                     int rtt = (int)(now - pingSent);
                     { static int lastR = -1; static float j = 0; if(lastR >= 0) { j += ((float)abs(rtt - lastR) - j) / 8.0f; s_nRttJitter = (int)(j + 0.5f); } lastR = rtt; }   // 4.06
-                    s_nRtt = rtt; pingSent = 0;
+                    s_nRtt = rtt; s_RttF.Add(rtt, now); pingSent = 0;   // 5.02.99: + steady value
                     if(baseRtt < 0 || rtt < baseRtt) baseRtt = rtt;
                     lastQueueMs = rtt - baseRtt; if(lastQueueMs < 0) lastQueueMs = 0;
                 }
@@ -1625,7 +1655,7 @@ static void NetThread()
             uint32_t st = s_nHostStart.load();
             // 4.05.1: + "~rtt" = this host's own broker round trip, so a player's list shows the real
             // phone -> broker -> host -> back time (his ping + ours) instead of guessing ours = his
-            char rt[32] = ""; { int r = s_nRtt; if(r > 0 && r < 5000) snprintf(rt, sizeof(rt), "~%d", r); }
+            char rt[32] = ""; { int r = StableRtt(); if(r > 0 && r < 5000) snprintf(rt, sizeof(rt), "~%d", r); }
             // 5.02.91: + "^a.b.c.d" = our Cloudflare address (Cloudflare One app on this phone, or the 24/7 runner's
             // Cloudflare Tunnel 10.77.0.1): players with the app join us over UDP through Cloudflare instead of the relay
             { uint32_t cf = MP_OwnCfIp(); if(cf) { in_addr a; a.s_addr = htonl(cf); char ipb[16]; inet_ntop(AF_INET, &a, ipb, sizeof(ipb)); size_t n = strlen(rt); snprintf(rt + n, sizeof(rt) - n, "^%s", ipb); } }
@@ -1662,7 +1692,7 @@ static void NetThread()
         // 2.15: while relaying, ping twice a second: the ping's round trip is our congestion signal
         {
             bool relaying = !bridges.empty() || proxyTok;
-            uint64_t every = relaying ? 500 : 5000;
+            uint64_t every = relaying ? 500 : 2000;   // 5.02.99: idle 2 s (was 5 s) for the steady ping
             if(now - lastPing >= every && (!pingSent || now - pingSent > 5000))
             { lastPing = now; pingSent = now; if(!mq.Ping()) broken = true; }
             if(now - lastBaseDecay > 10000) { lastBaseDecay = now; if(baseRtt >= 0) baseRtt += 10; }   // routes change
@@ -2113,6 +2143,7 @@ static std::vector<Broker> s_PendingRegional;   // guarded
 static bool                s_bPendingRegional = false;
 static std::string         s_LastRegionsBody;   // guarded
 
+static uint32_t s_nBlendGen = 0xFFFFFFFFu;   // 5.02.99: network generation of the last region ping round
 // ---- 2.20: region pings + which broker to use -----------------------------------------------
 static bool PingRegionsOnce()
 {
@@ -2134,7 +2165,7 @@ static bool PingRegionsOnce()
         has[list[i].region] = true;
         th.emplace_back([&list, &res, i]()
         {
-            for(int t = 0; t < 2; ++t)   // best of 2: the first one includes the DNS lookup
+            for(int t = 0; t < 3; ++t)   // best of 3 (5.02.99, was 2): the first one includes the DNS lookup
             {
                 int rtt = -1;
                 int fd = TcpConnectTimed(list[i].host, list[i].port, 2500, &rtt, nullptr, 0);
@@ -2182,7 +2213,14 @@ static bool PingRegionsOnce()
             s_RegionSame[r] = same;
         }
     }
-    for(int r = 0; r < REGION_COUNT; ++r) s_RegionPing[r] = has[r] ? best[r] : -1;
+    for(int r = 0; r < REGION_COUNT; ++r)
+    {
+        // 5.02.99: up -> blend with the last round (70/30, rises slowly, drops fast), down / new -> as measured
+        int nv = has[r] ? best[r] : -1, ov = s_RegionPing[r];
+        if(nv >= 0 && ov >= 0 && s_nBlendGen == gen0) nv = nv < ov ? nv : (ov * 7 + nv * 3 + 5) / 10;
+        s_RegionPing[r] = nv;
+    }
+    s_nBlendGen = gen0;   // a new network: next round starts fresh
     s_bPingedOnce = true;
     return true;
 }
@@ -2230,7 +2268,21 @@ static int AutoRegion()
     for(int r = 0; r < REGION_COUNT; ++r)
     {
         int ms = s_RegionPing[r];
+        // 5.02.99: a region that answers from the same machine as another one is not a choice (the menu's
+        // "best" already skipped it, Auto did not): with all 4 names on the home box, a 2-3 ms wobble made
+        // Auto hop Asia -> Oceania -> Europe, the lobby reconnected each time and every ping in the list jumped
+        if(s_RegionSame[r] >= 0) continue;
         if(ms >= 0 && (best < 0 || ms < bestMs)) { best = r; bestMs = ms; }
+    }
+    // 5.02.99: hysteresis - stay on the region we are on while it is up and not clearly worse
+    // (new best must win by 25 ms and 20 %), so two close regions never flip the lobby back and forth
+    {
+        const int cur = s_nCurRegion;
+        if(best >= 0 && cur >= 0 && cur < REGION_COUNT && cur != best && s_RegionSame[cur] < 0)
+        {
+            const int cms = s_RegionPing[cur];
+            if(cms >= 0 && !(cms - bestMs >= 25 && cms - bestMs >= cms / 5)) { best = cur; bestMs = cms; }
+        }
     }
     if(best >= 0 && best != REGION_NA && s_RegionPing[REGION_NA] >= 0 && AmericasTimeZone())
     {
@@ -2403,7 +2455,7 @@ static void PubWatchThread(int g)
             }
             fails = 0; mq.blockingSend = false;
             if(!mq.Subscribe((TOPIC_ROOT + "l/+").c_str(), 1) || !mq.Subscribe((TOPIC_ROOT + "d/+").c_str(), 2)) { mq.Close(); continue; }
-            s_bPubUpG[g] = true; PubAnyUp(); lastPing = now; pingSent = 0;
+            s_bPubUpG[g] = true; PubAnyUp(); lastPing = now; pingSent = 0; s_PubRttF[g].Reset();
             OLOG("public lobby watch: on %s", b.label.c_str());
         }
         for(int n = 0; n < 256; ++n)
@@ -2413,7 +2465,7 @@ static void PubWatchThread(int g)
             if(r < 0) { mq.Close(); break; }
             if(r == 0) break;
             uint8_t kind = type >> 4;
-            if(kind == 13 && pingSent) { s_nPubRttG[g] = (int)(MP_NowMs() - pingSent); pingSent = 0; continue; }
+            if(kind == 13 && pingSent) { const uint64_t tn = MP_NowMs(); s_PubRttF[g].Add((int)(tn - pingSent), tn); s_nPubRttG[g] = s_PubRttF[g].Value(tn); pingSent = 0; continue; }   // 5.02.99: steady
             if(kind != 3 || body.size() < 2) continue;
             bool retained = type & 1; int qos = (type >> 1) & 3;
             size_t tl = ((size_t)(uint8_t)body[0] << 8) | (uint8_t)body[1];
@@ -2439,7 +2491,7 @@ static void PubWatchThread(int g)
         now = MP_NowMs();
         if(NetMovedAway(mq.fd, netSeen)) { mq.Close(); down(); continue; }
         if(pingSent && now - pingSent > 15000) { mq.Close(); down(); continue; }
-        if(now - lastPing > 10000) { lastPing = now; pingSent = now; if(!mq.Ping()) { mq.Close(); down(); } }
+        if(now - lastPing > 4000) { lastPing = now; pingSent = now; if(!mq.Ping()) { mq.Close(); down(); } }
     }
 }
 
@@ -2470,7 +2522,7 @@ void Online::Start(const char* brokerFile)
 
 bool Online::IsConnected() { return s_bConnected; }
 uint32_t Online::NetGeneration() { return s_nNetGen; }   // 4.05.8
-int  Online::BrokerRttMs() { return s_nRtt; }
+int  Online::BrokerRttMs() { return StableRtt(); }   // 5.02.99: steady (congestion control still reads the raw s_nRtt)
 int  Online::BrokerJitterMs() { return s_nRttJitter; }   // 4.06
 int  Online::CongestionMs() { return s_nCongestMs.load(); }
 const char* Online::BrokerName()
@@ -2502,7 +2554,7 @@ std::vector<LanServer> Online::Snapshot()
 {
     std::vector<LanServer> out;
     uint64_t now = MP_NowMs();
-    int rtt = s_nRtt;
+    int rtt = StableRtt();   // 5.02.99: steady path latency, not one raw sample
     std::lock_guard<std::mutex> lk(s_M);
     for(auto it = s_List.begin(); it != s_List.end();)
     {

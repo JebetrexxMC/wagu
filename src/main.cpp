@@ -216,7 +216,11 @@ DECL_HOOKv(LS_RenderSplash)
 // off the screen) and put back after it. So the game's hidden buttons under the neon menu can't be tapped any more and
 // the neon buttons get the finger even when MP's HUD is not up yet on the title (the touch hook skipped every touch).
 static uint8_t* s_pPointers = nullptr; static bool s_bPointersLooked = false;
-static uint32_t s_SavedPtr[2][3]; static int s_SavedPtrXY[2][2]; static bool s_bPtrMasked[2] = { false, false };
+// 5.02.99: all 4 finger slots are blinded (was 0 and 1): the neon menu reads slots 0..3 since 5.02.74, so a finger in
+// slot 2 / 3 tapped BROWSE SERVERS / NEW GAME / LOAD GAME on the neon menu AND the game's hidden title button under it
+// (Start / Resume) - the game loaded straight into play instead of opening the server list or the Game page
+enum { kNeonMaskSlots = 4 };
+static uint32_t s_SavedPtr[kNeonMaskSlots][3]; static int s_SavedPtrXY[kNeonMaskSlots][2]; static bool s_bPtrMasked[kNeonMaskSlots] = { false, false, false, false };
 static bool s_bNeonPrevDown = false;
 // 5.02.74: the neon title buttons could not be tapped on some phones (Red Magic 10S Pro ...). Only pointer slot 0 was read:
 // the shoulder triggers / game-space overlays hold slot 0, the real finger lands in slot 1+ and was never seen. Every slot
@@ -242,7 +246,7 @@ static int  s_nNeonPrevSt = 0, s_nNeonPrevX = -1, s_nNeonPrevY = -1; static bool
 static const int kPtrStride = BYBIT(0x70, 0x78), kPtrX = 0x0C, kPtrOff = -30000;
 static void NeonMaskPointers()
 {
-    for(int p = 0; p < 2; ++p)
+    for(int p = 0; p < kNeonMaskSlots; ++p)
     {
         s_bPtrMasked[p] = false;
         if(!s_pPointers) continue;
@@ -255,7 +259,7 @@ static void NeonMaskPointers()
 }
 static void NeonUnmaskPointers()
 {
-    for(int p = 0; p < 2; ++p)
+    for(int p = 0; p < kNeonMaskSlots; ++p)
     {
         if(!s_bPtrMasked[p]) continue;
         volatile uint32_t* w = (volatile uint32_t*)(s_pPointers + (size_t)p * kPtrStride);

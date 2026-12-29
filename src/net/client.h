@@ -163,6 +163,7 @@ private:
     int         m_nPingRec = 0;
     int         m_nLossPct = 0, m_nJitter = 0, m_nLastRtt = -1;
     float       m_fJitter = 0;
+    int         m_RttWin[5] = {0}; int m_nRttWin = 0;   // 5.02.99: median-of-5 ping filter
     bool        m_bWeakLink = false;
     uint64_t    m_nWeakChangeMs = 0;
     uint8_t     m_Dup[400];

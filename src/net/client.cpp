@@ -65,7 +65,7 @@ void MPClient::Heartbeat()
 bool MPClient::Connect(const char* host, uint16_t port, const char* name, uint16_t skin, uint32_t color, uint16_t viaLocalPort)
 {
     Disconnect(false);
-    m_fPingAvg = -1.0f; m_nPing = 0;
+    m_fPingAvg = -1.0f; m_nPing = 0; m_nRttWin = 0;
     m_bDirect = false; m_bDirectFellBack = false; m_bGotReply = false; m_nFallbackVia = 0; m_nAltSeen = 0;
     m_nNetGenSeen = Online::NetGeneration(); m_nNetChangedMs = 0;   // 4.05.8
     m_nLastPong = 0; m_nLastAutoRe = 0; m_nUnknownPongs = 0; m_nAutoReN = 0;   // 5.02.73
@@ -430,10 +430,15 @@ void MPClient::Poll(INetEvents* ev)
                     if(rtt < 0) rtt = 0;
                     if(rtt < 60000)
                     {
+                        // 5.02.99: median of the last 5 pongs before the average: one late pong (radio
+                        // wake-up, a burst queued on the relay) no longer pulls the shown ping up 100-200 ms
+                        int raw = rtt;
+                        m_RttWin[m_nRttWin++ % 5] = raw;
+                        { int k = m_nRttWin < 5 ? m_nRttWin : 5, t[5]; for(int i = 0; i < k; ++i) t[i] = m_RttWin[i]; std::sort(t, t + k); rtt = t[k / 2]; }
                         if(m_fPingAvg < 0 || rtt < m_fPingAvg) m_fPingAvg = m_fPingAvg < 0 ? (float)rtt : m_fPingAvg * 0.5f + rtt * 0.5f;
                         else m_fPingAvg = m_fPingAvg * 0.75f + rtt * 0.25f;
                         m_nPing = (int)(m_fPingAvg + 0.5f);
-                        TrackPong(sent, rtt);   // 4.05.8
+                        TrackPong(sent, raw);   // 4.05.8 (raw: loss / jitter see the real link)
                     }
                     m_nLastPong = now;
                     // 5.02.73: auto reconnect. The server answers pings from any address, so a phone whose NAT /
