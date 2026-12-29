@@ -12,7 +12,7 @@
 #   home-bridge.sh off | status | log
 # Login on the home broker: MP_USER / MP_PASS (default: the MP login termux-broker.sh makes), MP_HOME=host:port (127.0.0.1:1883).
 set -uo pipefail
-RAW=https://raw.githubusercontent.com/JebetrexxMC/wagu/main
+RAW=https://mpsamp-open.github.io   # the website has the HiveMQ/ files
 TERMUX=0; case "${PREFIX:-}" in *com.termux*) TERMUX=1;; esac
 if [ $TERMUX = 1 ]; then D="$HOME/mp-broker/bridge"; else D="${MP_BRIDGE_DIR:-/opt/mp-homebridge}"; fi
 U="${MP_USER:-mp}"; PW="${MP_PASS:-M6oehkIzqcJKSTalT8nL}"; HOME_BR="${MP_HOME:-127.0.0.1:1883}"
