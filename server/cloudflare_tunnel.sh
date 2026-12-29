@@ -49,7 +49,8 @@ case "${1:-start}" in
   status)
     if running; then
       n=$(curl -fs 127.0.0.1:20241/metrics 2>/dev/null | awk '/^cloudflared_tunnel_ha_connections /{print $2}')
-      echo "cloudflare: running, ${n:-?} edge connections ($IP)"
+      c=$(grep -o 'location=[a-z]*' logs/cloudflared.log 2>/dev/null | sed 's/location=//' | sort -u | tr 'a-z\n' 'A-Z ' | sed 's/ $//')
+      echo "cloudflare: running, ${n:-?} edge connections ($IP)${c:+ via $c}"   # NetWire 1.5: which Cloudflare cities
     else echo "cloudflare: not running"; fi
     ;;
   stop)

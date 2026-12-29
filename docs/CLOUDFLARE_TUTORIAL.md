@@ -70,6 +70,13 @@ Limits:
 
 This works the same on Wi-Fi, mobile data or LAN, because the app connects out to Cloudflare.
 
+## Part E - Asia: the home box on Cloudflare (NetWire 1.5)
+
+The runner is in the US, so `10.77.0.1` can't get under ~180 ms from the Philippines. The home line in the
+Philippines can: make a second tunnel `mp-home` with the private network `10.77.0.2/32` and run
+`sudo CF_HOME_TOKEN=eyJ... bash mp-cloudflare.sh home` on the home box. Players on the app then reach the
+home broker / servers through Cloudflare Manila (about 20-60 ms in PH). Full steps: `net/cloudflare/README.md`.
+
 ## Turn it off
 
 Repository variable `CLOUDFLARE` = `off`, or delete the `CF_TUNNEL_TOKEN` secret.

@@ -895,6 +895,12 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### NetWire 1.5: Cloudflare home lane (Asia without a VPS)
+
+- New `net/cloudflare/mp-cloudflare.sh` (also at `mpsamp-open.github.io/net/cloudflare/mp-cloudflare.sh`): `home` runs a second Cloudflare Tunnel (`mp-home`, private network `10.77.0.2/32`) on the home box behind Converge CGNAT, as a systemd service with the token in a 0600 file. Players on the Cloudflare One app reach the home broker and featured servers through Cloudflare Manila / Singapore: about 20-60 ms in the Philippines instead of 180-250 ms to the US runner. No game update: the mod already uses `10.77.0.x` hosts.
+- `check` shows which Cloudflare cities a tunnel uses (Asia or not); the runner's `server/cloudflare_tunnel.sh status` prints its cities too.
+- Guide: `net/cloudflare/README.md`, CLOUDFLARE_TUTORIAL.md Part E.
+
 ### NetWire 1.5: ZeroTier One, MP network 4c0878bbe8b51ed6
 
 - The MP ZeroTier network is `4c0878bbe8b51ed6`: PCs, phones, the home broker, the featured servers and VPS boxes on one virtual LAN (UDP included, no port forwarding, works behind Converge CGNAT). New devices are approved once at my.zerotier.com.

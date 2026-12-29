@@ -22,7 +22,7 @@ for _f in ("home-bridge.sh", "cgnat-check.sh"):
         shutil.copy2(os.path.join("net/cgnat", _f), os.path.join(OUT, "net/cgnat", _f))
 # 5.03.02: the Tailscale + ZeroTier lane scripts (net/tailscale/, net/zerotier/), same idea
 for _d, _f in (("net/tailscale", "mp-tailscale.sh"), ("net/zerotier", "mp-zerotier.sh"),
-               ("net/zerotier", "zerotier-join.sh"), ("net/zerotier", "zerotier-win.ps1")):
+               ("net/zerotier", "zerotier-join.sh"), ("net/zerotier", "zerotier-win.ps1"), ("net/cloudflare", "mp-cloudflare.sh")):
     if os.path.isfile(os.path.join(_d, _f)):
         os.makedirs(os.path.join(OUT, _d), exist_ok=True)
         shutil.copy2(os.path.join(_d, _f), os.path.join(OUT, _d, _f))
