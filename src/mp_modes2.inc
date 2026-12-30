@@ -114,7 +114,7 @@ static void CnrOnEvent(const PktGmEvent& e)
         s_Cnr.jailUntil = MP_NowMs() + secs * 1000ULL; s_Cnr.cuffUntil = 0;
         SysMsg(COL_RED, "Officer %s arrested you: %d seconds in jail.", GmName(e.from), secs);
         CnrSetWanted(0);
-        if(ped > 0) { Game::EnterArea(6); Game::Teleport(ped, { 264.0f, 77.5f, 1001.0f }, 270.0f); }   // the LSPD cells
+        if(ped > 0) { Game::Teleport(ped, { 264.0f, 77.5f, 1001.0f }, 270.0f, 6); Game::EnterArea(6); }   // the LSPD cells
         break;
     }
     case GMO_HIT:

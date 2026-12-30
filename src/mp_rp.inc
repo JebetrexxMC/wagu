@@ -715,7 +715,7 @@ static void RpSpawnNow(int ped)
     RpSend(RPC_SPAWNED);
     if(home) SysMsg(RP_SKY, "[MEGA VIL] Welcome home - %s.", g_RpHouses[s_Rp.me.house].addr);
     else SysMsg(RP_SKY, "[MEGA VIL] You arrived at the Lobby Hub (Mega Vil Plaza). Buy a house and you will always spawn at home.");
-    if(s_Rp.haveMe && s_Rp.me.jailS) { RpSetInterior(RP_JAIL_AREA); Game::Teleport(ped, kRpJailCell, 0); }
+    if(s_Rp.haveMe && s_Rp.me.jailS) { Game::Teleport(ped, kRpJailCell, 0, RP_JAIL_AREA); s_Rp.interior = -1; RpSetInterior(RP_JAIL_AREA); }
 }
 // 3.26: the bag / PANEL (mp_rp_inv.inc)
 static void RpInvOnPacket(const uint8_t* d, int len);
@@ -877,7 +877,7 @@ static void RpOnPacket(const uint8_t* d, int len)
             break;
         case RPV_JAIL:
             if(ped <= 0) break;
-            if(e.val > 0) { RpStopEmote(); if(Game::IsCharInAnyCar(ped)) { Vec3 o; Game::GetCharPos(ped, o); Game::WarpOutOfCar(ped, o); } Game::RemoveAllWeapons(ped); RpSetInterior(RP_JAIL_AREA); Game::Teleport(ped, kRpJailCell, 0); RpBanner(RP_RED, "JAILED  -  %d:%02d", e.val / 60, e.val % 60); }
+            if(e.val > 0) { RpStopEmote(); if(Game::IsCharInAnyCar(ped)) { Vec3 o; Game::GetCharPos(ped, o); Game::WarpOutOfCar(ped, o); } Game::RemoveAllWeapons(ped); Game::Teleport(ped, kRpJailCell, 0, RP_JAIL_AREA); s_Rp.interior = -1; RpSetInterior(RP_JAIL_AREA); RpBanner(RP_RED, "JAILED  -  %d:%02d", e.val / 60, e.val % 60); }
             else { RpSetInterior(0); Game::TeleportGround(ped, { g_RpPlaces[3].x, g_RpPlaces[3].y, g_RpPlaces[3].z }, 90.0f); RpBanner(RP_GREEN, "RELEASED"); }
             break;
         case RPV_CUFF:
@@ -1019,7 +1019,7 @@ static void RpProcess(int ped, uint64_t now)
     {
         Vec3 p; Game::GetCharPos(ped, p);
         float dx = p.x - kRpJailCell.x, dy = p.y - kRpJailCell.y;
-        if(dx * dx + dy * dy > 8.0f * 8.0f || s_Rp.interior != RP_JAIL_AREA) { RpSetInterior(RP_JAIL_AREA); Game::Teleport(ped, kRpJailCell, 0); }
+        if(dx * dx + dy * dy > 8.0f * 8.0f || s_Rp.interior != RP_JAIL_AREA) { Game::Teleport(ped, kRpJailCell, 0, RP_JAIL_AREA); s_Rp.interior = -1; RpSetInterior(RP_JAIL_AREA); }
     }
     // cuffed: hands behind, no driving, no weapons
     if(s_Rp.haveMe && s_Rp.me.cuffed)

@@ -96,7 +96,7 @@ namespace Game
     void  SetBlipColour(int blip, uint32_t rgba);
 
     // World
-    void  Teleport(int ped, const Vec3& footPos, float heading);
+    void  Teleport(int ped, const Vec3& footPos, float heading, int area = 0);   // 5.03.01: area = the interior to land in (0 = outside)
     void  TeleportLight(int ped, const Vec3& footPos, float heading);
     bool  SceneLoadAllowed(int ped, const Vec3& to);
     bool  SceneLoadSlot();   // 5.02.15: LOAD_SCENE only for your own big jumps, max 1 / 4 s   // 4.12.9: no LOAD_SCENE
@@ -362,7 +362,7 @@ namespace Game
     float GroundZBelow(float x, float y, float zFrom);   // 3.39.1: -1000 = none
     float GroundBelow(float x, float y, float fromZ);              // 3.21.4: -1000 = none
     bool  OpenGround(float x, float y, float zHint, float& out);   // 3.21.4: ground with open sky
-    void  TeleportGround(int ped, Vec3 at, float heading);   // on the ground (car too if driving)
+    void  TeleportGround(int ped, Vec3 at, float heading, int area = 0);   // on the ground (car too if driving); 5.03.01: + interior
     int   CreateRaceCheckpoint(int type, const Vec3& p, const Vec3& next, float radius);
     void  DeleteRaceCheckpoint(int h);
     void  AddMoney(int amount);

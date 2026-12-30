@@ -98,7 +98,7 @@ bool Game::OpenGround(float x, float y, float zHint, float& out)
     out = low; return true;
 }
 
-void Game::TeleportGround(int ped, Vec3 at, float heading)
+void Game::TeleportGround(int ped, Vec3 at, float heading, int area)
 {
     if(ped <= 0) return;
     CALLSCM(REQUEST_COLLISION_W, at.x, at.y);
@@ -113,7 +113,7 @@ void Game::TeleportGround(int ped, Vec3 at, float heading)
         int car = GetCarCharIsIn(ped);
         if(car > 0 && GetDriverOfCar(car) == ped) { SetCarPos(car, at, -0.5f); SetCarHeading(car, heading); SetMoveSpeed(car, true, { 0, 0, 0 }); return; }
     }
-    Teleport(ped, at, heading);
+    Teleport(ped, at, heading, area);
 }
 
 int Game::CreateRaceCheckpoint(int type, const Vec3& p, const Vec3& next, float radius)

@@ -153,7 +153,7 @@ static void CgTeleport(int ped, const Vec3& p, float h, int area, bool withCar)
     else
     {
         if(car > 0) Game::WarpOutOfCar(ped, p);
-        Game::Teleport(ped, p, h);
+        Game::Teleport(ped, p, h, area != 255 ? area : Game::GetAreaVisible());   // 5.03.01: keep the interior
     }
 }
 

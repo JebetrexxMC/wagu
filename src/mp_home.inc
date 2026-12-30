@@ -29,6 +29,7 @@ static uint64_t s_nHkWantAt = 0, s_nHkStreamAt = 0;
 static struct { uint16_t id = 0; Vec3 at{}; float hd = 0; uint64_t until = 0; } s_HkTpGuard;   // 3.40.2
 static uint16_t s_nHkInside = 0;           // the house whose interior I am in
 static Vec3     s_HkOutPos = { 0, 0, 0 };
+static uint64_t s_nHkEnterAt = 0;          // 5.03.01: when I went in (floor guard)
 static uint16_t s_nHkDoorShown = 0;        // door dialog shown for this house (until I walk away)
 static bool     s_bHkExitArmed = false;    // inside: walked away from the exit marker once
 static uint16_t s_nHkPendingSetup = 0;     // /create house -> server ok -> hint
@@ -296,9 +297,9 @@ static void HkEnter(uint16_t id)
     if(Game::IsCharInAnyCar(ped)) { SysMsg(COL_RED, "Get out of the vehicle first."); return; }
     const HkInterior& in = g_HkInteriors[h.interior];
     Game::GetCharPos(ped, s_HkOutPos);
+    Game::Teleport(ped, { in.x, in.y, in.z }, in.a, in.area);   // 5.03.01: lands in the interior (was the sky)
     Game::EnterArea(in.area);
-    Game::Teleport(ped, { in.x, in.y, in.z }, in.a);
-    s_nHkInside = id; s_bHkExitArmed = false;
+    s_nHkInside = id; s_bHkExitArmed = false; s_nHkEnterAt = MP_NowMs();
     GameText(h.name, 2000, 1);
 }
 static void HkExit()
@@ -437,7 +438,15 @@ static void HkProcess(int ped, uint64_t now)
         float dist = sqrtf((in.x - myDrawPos.x) * (in.x - myDrawPos.x) + (in.y - myDrawPos.y) * (in.y - myDrawPos.y));
         if(dist > 2.2f) s_bHkExitArmed = true;
         else if(s_bHkExitArmed && dist < 1.0f && !SampDialogOpen()) { s_bHkExitArmed = false; HkExit(); }
-        if(fabsf(myDrawPos.z - in.z) > 60.0f) { s_nHkInside = 0; }   // teleported away / died
+        // 5.03.01: the first seconds inside: keep the interior shown and stand on its floor (its collision streams
+        // in a moment after the teleport - before that the game may drop me through it or show the outside)
+        if(s_nHkEnterAt && now - s_nHkEnterAt < 6000)
+        {
+            if(Game::GetAreaVisible() != in.area) Game::EnterArea(in.area);
+            if(myDrawPos.z < in.z - 2.5f && fabsf(myDrawPos.z - in.z) <= 60.0f) Game::Teleport(ped, { in.x, in.y, in.z }, in.a, in.area);
+        }
+        else s_nHkEnterAt = 0;
+        if(fabsf(myDrawPos.z - in.z) > 60.0f) { s_nHkInside = 0; s_nHkEnterAt = 0; }   // teleported away / died
     }
     // the editor: send the moved object (a held arrow: ~7 a second)
     if(s_HkEd.open && s_HkEd.dirty && now >= s_HkEd.sendAt)

@@ -704,12 +704,16 @@ bool Game::SceneLoadAllowed(int ped, const Vec3& to)
     s_nLastScene = now;
     return true;
 }
-void Game::Teleport(int ped, const Vec3& foot, float heading)
+void Game::Teleport(int ped, const Vec3& foot, float heading, int area)
 {
     if(ped <= 0) return;
     if(ped == LocalPed()) MarkStreamBusy("after a teleport");   // 5.02.69
-    CALLSCM(SET_AREA_VISIBLE, 0);
-    CALLSCM(SET_CHAR_AREA_VISIBLE, ped, 0);
+    // 5.03.01: this always set area 0 (outside), so every "set the interior, then teleport" (house doors,
+    // jail cells, saved progress) landed at the interior's height over the map = in the sky
+    if(area < 0 || area > 255) area = 0;
+    if(ped == LocalPed()) CALLSCM(SET_AREA_VISIBLE, area);
+    CALLSCM(SET_CHAR_AREA_VISIBLE, ped, area);
+    if(area && IsCharInAnyCar(ped)) SetCarArea(GetCarCharIsIn(ped), area);
     CALLSCM(REQUEST_COLLISION, foot.x, foot.y);
     if(SceneLoadAllowed(ped, foot)) CALLSCM(LOAD_SCENE, foot.x, foot.y, foot.z);
     if(IsCharInAnyCar(ped)) WarpOutOfCar(ped, foot);

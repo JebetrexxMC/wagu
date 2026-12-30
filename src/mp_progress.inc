@@ -60,7 +60,7 @@ static void ProgProcess(int ped, uint64_t now)
         if(!keepPlace)
         {
             if(Game::IsCharInAnyCar(ped)) Game::WarpOutOfCar(ped, { g.x, g.y, g.z });
-            if(g.interior) { Game::SetInterior(ped, g.interior); Game::Teleport(ped, { g.x, g.y, g.z - 1.0f }, g.heading); }
+            if(g.interior) { Game::Teleport(ped, { g.x, g.y, g.z - 1.0f }, g.heading, g.interior); Game::SetInterior(ped, g.interior); }
             else { Game::SetInterior(ped, 0); Game::TeleportGround(ped, { g.x, g.y, g.z }, g.heading); }
         }
         const int cur = Game::GetMoney(); if(g.money != cur) Game::AddMoney(g.money - cur);

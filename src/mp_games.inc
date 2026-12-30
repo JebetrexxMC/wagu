@@ -409,7 +409,7 @@ static void StartSaRace(int i, int slot, int racers, uint32_t goMs)
     float h = r.gx ? r.gh : HeadingTo(r.cp[0], r.cp[1]);
     Vec3 at = GridPos(st, h, slot, r.air);
     if(r.area) Game::EnterArea(r.area);
-    Game::TeleportGround(ped, at, h);
+    Game::TeleportGround(ped, at, h, r.area);
     int car = SpawnVehicleForMe(r.model, false);
     if(car <= 0) { s_Ev.kind = EV_NONE; s_Ev = GEvState(); SysMsg(COL_RED, "Could not spawn the race vehicle."); return; }
     if(r.area) Game::SetCarArea(car, r.area);
@@ -534,7 +534,7 @@ static void StartDerby(int i)
     Vec3 at = { d.x + cosf(a) * d.ring, d.y + sinf(a) * d.ring, d.z };
     float h = HeadingTo(at, { d.x, d.y, d.z });
     if(d.area) Game::EnterArea(d.area);
-    Game::TeleportGround(ped, at, h);
+    Game::TeleportGround(ped, at, h, d.area);
     int car = SpawnVehicleForMe(d.model, false);
     if(car <= 0) { s_Ev.kind = EV_NONE; EndEvent(""); return; }
     if(d.area) Game::SetCarArea(car, d.area);

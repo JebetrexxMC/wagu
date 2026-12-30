@@ -895,6 +895,12 @@ Built into libMP and mp_server (no separate program), on [open.mp's RakNet](http
 
 ## Changelog
 
+### MP 5.03.01: Home Kit doors take you inside the interior, not the sky
+
+- **Entering a house puts you in its interior.** Every teleport reset the interior to 0 (outside). The house door set the interior first and then teleported, so you landed at the interior's height (about 1,080 m) over the map, in the sky. A teleport now takes the interior to land in, and the house door uses it.
+- **The first 6 seconds inside are protected.** The interior stays shown, and if its floor hasn't loaded yet and you drop through it, you're put back on the entrance spot.
+- **The same fix in other places:** the CnR and RP jail cells, restoring saved progress inside an interior, faction/group teleports into an interior, and race/derby starts in stadium interiors. Teleporting another player or NPC no longer switches your own view outside.
+
 ### MP 5.03.00: MP Crossplay 24/7 [PC + Mobile] retired
 
 - **The server is gone from the Internet list and can't be joined.** The mod drops any lobby listing named "MP Crossplay 24/7", including copies someone else still runs, so it never appears in the server list and has nothing to join.
